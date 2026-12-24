@@ -1,0 +1,25 @@
+{
+  "name": "Ledger Stats",
+  "short_name": "Ledger",
+  "description": "Monthly aggregate spending statistics. No statements or individual transactions are included.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#F2E7D4",
+  "background_color": "#F2E7D4",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
