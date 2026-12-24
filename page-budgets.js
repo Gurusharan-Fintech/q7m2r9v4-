@@ -1,4 +1,4 @@
-/* Budgets page: read-only plan versus actual, sized for mobile. */
+/* Budgets page for the Fina mobile viewer: read-only plan versus actual. */
 (function () {
   'use strict';
 
@@ -59,12 +59,13 @@
     return ctx.money(cents).replace(/^HKD\s*/, '');
   }
 
-  function monthOptions(ctx, plan, months) {
+  function monthOptions(ctx, months) {
     return months.map(function (m) {
       return '<option value="' + ctx.esc(m) + '">' + ctx.esc(ctx.monthLabel(m)) + '</option>';
     }).join('');
   }
 
+  /* Compact hero: four small .mini tiles (2 per row) instead of tall stacked cards. */
   function heroCard(ctx, label, budget, spent, source, months) {
     var esc = ctx.esc, money = ctx.money, percent = ctx.percent;
     var idx = months.indexOf(ctx.month);
@@ -84,7 +85,7 @@
     var status, note, remaining = budget - spent, ratio = 0;
     if (budget <= 0) {
       status = 'No budget set';
-      note = 'No budget is set for ' + label + '. Actual spending is reported below; no budget has been assumed.';
+      note = 'No budget is set for ' + esc(label) + '. Actual spending is reported below; no budget has been assumed.';
     } else {
       ratio = spent / budget * 100;
       if (remaining < 0) {
@@ -101,43 +102,40 @@
         note = esc(money(remaining)) + ' left of the ' + esc(money(budget)) + ' budget for ' + esc(label) + '.';
       }
     }
-    var heroFigure = budget > 0
-      ? esc(money(budget))
-      : '<span style="font-size:clamp(22px,6vw,30px)">Not set</span>';
-    var tileStyle = 'background:var(--surface);color:var(--brick)';
     var over = budget > 0 && spent > budget;
     var shown = Math.max(0, Math.min(100, ratio));
-    var progress = budget > 0
-      ? '<div style="margin-top:16px">' +
-          '<div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;color:color-mix(in srgb, var(--bone) 78%, transparent)">' +
-            '<span>Utilisation</span><span>' + esc(percent(ratio)) + ' of budget</span>' +
-          '</div>' +
-          '<div role="progressbar" aria-label="Budget utilisation" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
-            esc(Math.round(shown)) + '" style="height:10px;border-radius:999px;background:color-mix(in srgb, var(--bone) 18%, transparent);overflow:hidden;margin-top:6px">' +
-            '<div style="height:100%;width:' + esc(shown) + '%;background:' + (over ? 'var(--debit)' : 'var(--blue)') + ';border-radius:999px"></div>' +
-          '</div>' +
-        '</div>'
+    var tileStyle = 'background:var(--surface);color:var(--brick)';
+    var labelStyle = 'color:var(--ink-faint)';
+    var utilBar = budget > 0
+      ? '<progress class="bar-track ' + (over ? 'over' : 'accent') + '" max="100" value="' +
+        esc(shown) + '" aria-label="Budget utilisation"></progress>'
       : '';
 
-    return '<article class="surface metric-hero surface-dark">' +
+    return '<article class="surface surface-dark">' +
       '<div class="panel-head" style="margin-bottom:4px">' +
-        '<div>' +
-          '<p class="surface-label" style="margin-bottom:2px">Budget position · ' + esc(label) + '</p>' +
-          '<p class="hero-number number" style="margin:4px 0 6px;overflow-wrap:anywhere">' + heroFigure + '</p>' +
-        '</div>' +
-        '<span class="tag" style="' + tagStyle + '">' + esc(status) + '</span>' +
+        '<div><p class="surface-label" style="margin-bottom:6px">Budget position · ' + esc(label) + '</p>' +
+          '<span class="tag" style="' + tagStyle + '">' + esc(status) + '</span></div>' +
+        (source ? '<span class="surface-note" style="color:color-mix(in srgb, var(--bone) 72%, transparent)">' +
+          esc(source) + ' budget</span>' : '') +
       '</div>' +
-      '<p class="hero-foot">' + note + '</p>' +
-      '<div class="mini-grid" style="margin-top:16px">' +
-        '<div class="mini" style="' + tileStyle + '"><p class="surface-label">Actual spent</p><p class="mini-number number">' + esc(money(spent)) + '</p></div>' +
-        '<div class="mini" style="' + tileStyle + '"><p class="surface-label">' + (budget > 0 ? (remaining < 0 ? 'Over budget' : 'Remaining') : 'Remaining') + '</p>' +
-          '<p class="mini-number number ' + (remaining < 0 ? 'number-debit' : '') + '">' + (budget > 0 ? esc(ctx.signedMoney(remaining)) : 'Not set') + '</p></div>' +
-        '<div class="mini" style="' + tileStyle + '"><p class="surface-label">Utilisation</p><p class="mini-number number">' + (budget > 0 ? esc(percent(ratio)) : '—') + '</p></div>' +
+      '<p class="hero-foot" style="margin:0 0 10px">' + note + '</p>' +
+      '<div class="mini-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
+        '<div class="mini" style="' + tileStyle + '">' +
+          '<p class="surface-label" style="' + labelStyle + '">Budget</p>' +
+          '<p class="mini-number number">' + (budget > 0 ? esc(money(budget)) : 'Not set') + '</p></div>' +
+        '<div class="mini" style="' + tileStyle + '">' +
+          '<p class="surface-label" style="' + labelStyle + '">Actual spent</p>' +
+          '<p class="mini-number number">' + esc(money(spent)) + '</p></div>' +
+        '<div class="mini" style="' + tileStyle + '">' +
+          '<p class="surface-label" style="' + labelStyle + '">' + (over ? 'Over budget' : 'Remaining') + '</p>' +
+          '<p class="mini-number number ' + (remaining < 0 ? 'number-debit' : '') + '">' +
+            (budget > 0 ? esc(ctx.signedMoney(remaining)) : 'Not set') + '</p></div>' +
+        '<div class="mini" style="' + tileStyle + '">' +
+          '<p class="surface-label" style="' + labelStyle + '">Utilisation</p>' +
+          '<p class="mini-number number ' + (over ? 'number-debit' : '') + '">' +
+            (budget > 0 ? esc(percent(ratio)) : '—') + '</p>' + utilBar + '</div>' +
       '</div>' +
-      progress +
-      (nav ? '<div class="control-row" style="margin-top:14px">' + nav +
-        (source ? '<span class="surface-note" style="color:color-mix(in srgb, var(--bone) 68%, transparent)">' + esc(source) + ' budget</span>' : '') +
-        '</div>' : '') +
+      (nav ? '<div class="control-row" style="margin-top:10px">' + nav + '</div>' : '') +
     '</article>';
   }
 
@@ -168,10 +166,10 @@
     '</div>';
   }
 
-  window.LedgerPages = window.LedgerPages || {};
-  window.LedgerPageMount = window.LedgerPageMount || {};
+  window.FinaPages = window.FinaPages || {};
+  window.FinaPageMount = window.FinaPageMount || {};
 
-  window.LedgerPages.budgets = function (ctx) {
+  window.FinaPages.budgets = function (ctx) {
     var esc = ctx.esc, money = ctx.money, percent = ctx.percent;
     var plan = planOf(ctx), trend = trendMap(ctx);
     var month = ctx.month || '';
@@ -189,12 +187,10 @@
       if (rangeMonths.indexOf(m) < 0) rangeMonths.push(m);
     });
     rangeMonths.sort();
-    var to = rangeMonths.length - 1;
-    var from = Math.max(0, to - 2);
-    var options = monthOptions(ctx, plan, rangeMonths);
+    var options = monthOptions(ctx, rangeMonths);
     var hasPlan = hasContent(plan.default) || overrideMonths.length > 0;
 
-    /* Category allocations: bar list plus compact table. */
+    /* Category allocations: compact bar list plus compact scrollable table. */
     var categories = (ctx.monthData && ctx.monthData.broad_categories) || [];
     var barRows = categories.map(function (row) {
       var b = asNumber(row.budget_cents);
@@ -249,9 +245,10 @@
       heroCard(ctx, label, budget, spent, applied.source, months) +
 
       '<article class="surface">' +
-        '<div class="panel-head"><div><h2>Budget versus actual by month</h2></div>' +
+        '<div class="panel-head"><div><p class="surface-label">Monthly history</p>' +
+          '<h2>Budget versus actual by month</h2></div>' +
           '<span class="panel-meta">Statement months</span></div>' +
-        '<div class="chart-line" id="budgetTrend" role="img" aria-label="Budget versus actual expenditure by month"></div>' +
+        '<div class="chart-line" id="budgetTrend"></div>' +
         '<div class="chart-legend">' +
           '<span><i style="background:var(--blue)"></i>Budget (HKD)</span>' +
           '<span><i style="background:var(--brick)"></i>Spent (HKD)</span>' +
@@ -260,20 +257,23 @@
       '</article>' +
 
       '<article class="surface">' +
-        '<div class="panel-head"><div><h2>Budget progress</h2></div>' +
+        '<div class="panel-head"><div><p class="surface-label">Current month</p>' +
+          '<h2>Budget progress</h2></div>' +
           '<span class="panel-meta">' + esc(label) + '</span></div>' +
-        '<div id="budgetProgressChart" role="img" aria-label="' + esc(label) + ' budget progress"></div>' +
+        '<div id="budgetProgressChart" role="group" aria-label="' + esc(label) + ' budget progress"></div>' +
       '</article>' +
 
       '<article class="surface">' +
-        '<div class="panel-head"><div><h2>Category allocations</h2></div>' +
+        '<div class="panel-head"><div><p class="surface-label">Allocations</p>' +
+          '<h2>Category allocations</h2></div>' +
           '<span class="panel-meta">' + esc(label) + ' · budget vs actual</span></div>' +
         ctx.barList(barRows, { empty: 'No category spending recorded for ' + label + '.' }) +
         (categories.length ? '<div class="subhead">Allocation detail</div>' + categoryTable : '') +
       '</article>' +
 
       '<article class="surface">' +
-        '<div class="panel-head"><div><h2>Budget history</h2></div>' +
+        '<div class="panel-head"><div><p class="surface-label">Saved plan</p>' +
+          '<h2>Budget history</h2></div>' +
           '<span class="panel-meta">Effective plan · read-only</span></div>' +
         '<div class="control-row" style="margin-bottom:12px">' +
           '<label class="field" style="flex:1 1 130px">From' +
@@ -288,7 +288,7 @@
       '</article>';
   };
 
-  window.LedgerPageMount.budgets = function (root, ctx) {
+  window.FinaPageMount.budgets = function (root, ctx) {
     if (!root) return;
     var plan = planOf(ctx), trend = trendMap(ctx);
 
@@ -300,7 +300,7 @@
     var label = ctx.monthLabel(ctx.month);
     var progressEl = root.querySelector('#budgetProgressChart');
     if (progressEl) {
-      ctx.budgetProgressChart(progressEl, period.total || null, spent, label);
+      ctx.budgetProgressChart(progressEl, period.total > 0 ? period.total : null, spent, label);
       if (period.total <= 0) {
         progressEl.innerHTML = ctx.empty('No budget set for ' + label + ' to track progress here.');
         progressEl.setAttribute('aria-label', label + ': no budget set');

@@ -1,13 +1,13 @@
 {
-  "name": "Ledger Stats",
-  "short_name": "Ledger",
-  "description": "Monthly aggregate spending statistics. No statements or individual transactions are included.",
+  "name": "Fina",
+  "short_name": "Fina",
+  "description": "Monthly aggregate spending statistics",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "theme_color": "#F2E7D4",
-  "background_color": "#F2E7D4",
+  "theme_color": "#F4F0E5",
+  "background_color": "#F4F0E5",
   "icons": [
     {
       "src": "icon.png",

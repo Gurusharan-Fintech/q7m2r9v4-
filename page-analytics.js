@@ -1,4 +1,4 @@
-/* Analytics page for Ledger mobile: rankings, trends and month comparisons. */
+/* Analytics page for Fina: rankings, trends and month comparisons. */
 (function () {
   'use strict';
 
@@ -6,24 +6,29 @@
   var nicheExpanded = false;
 
   var STYLES = '<style>' +
-    '.compare-box{padding:14px;border-radius:var(--radius-md);background:color-mix(in srgb,var(--brick) 5%,transparent);min-width:0}' +
-    '.compare-row{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line);min-width:0}' +
-    '.compare-row:last-child{border-bottom:0;padding-bottom:0}' +
+    '.analytics-kpis .kpi p:last-child{font-size:11px;color:var(--ink-faint);margin:4px 0 0}' +
+    '.analytics-kpis .surface-label{margin-bottom:2px}' +
+    '.analytics-kpis .mini-number{margin:2px 0}' +
+    '.compare-box{padding:12px;border-radius:var(--radius-md);background:color-mix(in srgb,var(--brick) 5%,transparent);min-width:0}' +
     '.compare-row:first-child{padding-top:0}' +
-    '.compare-title{font-size:13px;font-weight:650;min-width:0;overflow-wrap:anywhere}' +
-    '.compare-detail{font-size:11px;color:var(--ink-faint);font-variant-numeric:tabular-nums;flex:1 1 100%;overflow-wrap:anywhere}' +
-    '.compare-delta{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}' +
-    '.rank-sub{grid-column:1/-1;font-size:11px;color:var(--ink-faint);overflow-wrap:anywhere}' +
-    '.anx-note{margin:12px 0 0;font-size:11px;color:var(--ink-faint)}' +
-    '.anx-summary{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0 0;font-size:11px;color:var(--ink-faint);font-variant-numeric:tabular-nums}' +
+    '.compare-detail{flex:1 1 100%;overflow-wrap:anywhere}' +
+    '.compare-delta{white-space:nowrap}' +
+    '.rank-sub{grid-column:2 / -1;font-size:11px;color:var(--ink-faint);overflow-wrap:anywhere}' +
+    '.anx-note{margin:10px 0 0;font-size:11px;color:var(--ink-faint)}' +
+    '.anx-summary{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0 0;font-size:12px;color:var(--ink-faint);font-variant-numeric:tabular-nums}' +
     '.anx-summary strong{color:var(--brick)}' +
     '.anx-mini p{margin:0}' +
-    '.anx-mini .mini-number{font-size:20px}' +
-    '.anx-sel-band{fill:var(--blue);fill-opacity:.14}' +
-    '.anx-cmp-band{fill:none;stroke:var(--blue);stroke-width:1.5;stroke-dasharray:4 3}' +
-    '.anx-sel-label{fill:var(--brick);font-weight:800}' +
-    '.anx-cmp-label{fill:var(--ink-soft);font-weight:700}' +
-    '.anx-dim{opacity:.42}' +
+    '.anx-sel-band{fill:var(--blue);fill-opacity:.16}' +
+    '.anx-cmp-band{fill:none;stroke:var(--blue);stroke-width:2;stroke-dasharray:4 3}' +
+    '.anx-sel-label{fill:var(--brick);font-weight:800;font-size:12px;font-family:var(--font)}' +
+    '.anx-cmp-label{fill:var(--ink-soft);font-weight:700;font-size:12px;font-family:var(--font)}' +
+    '.anx-value{fill:var(--brick);font-weight:700;font-size:11px;font-family:var(--font)}' +
+    '.anx-dim{opacity:.45}' +
+    '.chart-legend i.bar-spend{background:var(--brick)}' +
+    '.chart-legend i.bar-income,.chart-legend i.bar-funding{background:var(--blue)}' +
+    '.chart-legend i.bar-refund{background:var(--credit)}' +
+    '.chart-legend i.anx-sel-swatch{background:color-mix(in srgb,var(--blue) 22%,transparent);border:1px solid var(--blue)}' +
+    '.chart-legend i.anx-cmp-swatch{background:transparent;border:1.5px dashed var(--blue)}' +
     '.anx-actions{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px}' +
     '</style>';
 
@@ -48,18 +53,16 @@
   function otherMonths(ctx) {
     var seen = Object.create(null);
     var out = [];
-    rowsOf(ctx.trend).forEach(function (row) {
-      if (row && row.month && row.month !== ctx.month && !seen[row.month]) {
-        seen[row.month] = true;
-        out.push(row.month);
-      }
-    });
-    rowsOf(ctx.months).forEach(function (month) {
+    function add(month) {
       if (month && month !== ctx.month && !seen[month]) {
         seen[month] = true;
         out.push(month);
       }
-    });
+    }
+    rowsOf(ctx.trend).forEach(function (row) { if (row) add(row.month); });
+    rowsOf(ctx.months).forEach(add);
+    var monthly = ctx.snapshot && ctx.snapshot.monthly;
+    if (monthly) Object.keys(monthly).forEach(add);
     return out.sort().reverse();
   }
 
@@ -110,8 +113,33 @@
       '<p class="anx-note">Showing ' + Math.min(limit, rows.length) + ' of ' + rows.length + ' niche categories, ranked by total spending.</p>';
   }
 
-  /* Local grouped bar chart: spending (brick), card funding (miami blue) and refunds
-     (green) side by side, with the selected month banded and the comparison outlined. */
+  function trendSeries(ctx) {
+    return [
+      { key: 'spent', label: 'spent', cls: 'bar-spend', value: function (r) { return num(r.spent_cents); } },
+      { key: 'funding', label: 'card funding', cls: 'bar-funding',
+        value: function (r) { return num(overviewOf(ctx, r.month).funding_cents); } },
+      { key: 'refunds', label: 'refunds', cls: 'bar-refund', value: function (r) { return num(r.income_cents); } }
+    ];
+  }
+
+  function summaryFor(ctx, row, tag) {
+    var funding = num(overviewOf(ctx, row.month).funding_cents);
+    return '<span><strong>' + ctx.esc(ctx.monthLabel(row.month)) + (tag ? ' (' + tag + ')' : '') + '</strong> spent ' +
+      ctx.esc(ctx.money(row.spent_cents)) + ' · funding ' + ctx.esc(ctx.money(funding)) +
+      ' · refunds ' + ctx.esc(ctx.money(row.income_cents)) + '</span>';
+  }
+
+  function showTrendReadout(ctx, summaryNode, month, compareMonth) {
+    if (!summaryNode) return;
+    var row = rowsOf(ctx.trend).find(function (r) { return r && r.month === month; });
+    if (!row) return;
+    var tag = month === ctx.month ? 'selected' : (compareMonth && month === compareMonth ? 'compared' : '');
+    summaryNode.innerHTML = summaryFor(ctx, row, tag);
+  }
+
+  /* Tall mobile grouped bar chart: spent (brick), card funding (blue) and refunds
+     (green), with the selected month shaded, the comparison outlined and readable
+     month labels. Every column has a tap title and a live text readout. */
   function drawTrendChart(ctx, container, summaryNode, compareMonth) {
     if (!container) return;
     var all = rowsOf(ctx.trend).slice().sort(function (a, b) {
@@ -123,13 +151,11 @@
       return;
     }
     var picked = [ctx.month, compareMonth].filter(Boolean);
-    var indices = [];
+    var start = Math.max(0, all.length - 6);
     picked.forEach(function (m) {
       var idx = all.findIndex(function (r) { return r.month === m; });
-      if (idx >= 0) indices.push(idx);
+      if (idx >= 0) start = Math.min(start, idx);
     });
-    var start = Math.max(0, all.length - 6);
-    if (indices.length) start = Math.min(start, Math.min.apply(null, indices));
     var rows = all.slice(start);
     // Keep the selected and compared months even when they predate the visible window.
     picked.forEach(function (m) {
@@ -140,20 +166,15 @@
     });
     rows.sort(function (a, b) { return String(a.month).localeCompare(String(b.month)); });
 
-    var width = 420, height = 230, padLeft = 40, padRight = 10, padTop = 36, padBottom = 36;
+    var width = 420, height = 300, padLeft = 46, padRight = 10, padTop = 26, padBottom = 46;
     var plotHeight = height - padTop - padBottom;
     var baseline = padTop + plotHeight;
-    var series = [
-      { key: 'spent', label: 'spent', cls: 'bar-spend', value: function (r) { return num(r.spent_cents); } },
-      { key: 'funding', label: 'card funding', cls: 'bar-income',
-        value: function (r) { return num(overviewOf(ctx, r.month).funding_cents); } },
-      { key: 'refunds', label: 'refunds', cls: 'bar-refund', value: function (r) { return num(r.income_cents); } }
-    ];
+    var series = trendSeries(ctx);
     var max = Math.max(1, Math.max.apply(null, rows.map(function (r) {
       return Math.max.apply(null, series.map(function (s) { return s.value(r); }));
     })));
     var step = (width - padLeft - padRight) / rows.length;
-    var barW = Math.min(16, Math.max(5, step * 0.2));
+    var barW = Math.min(14, Math.max(6, step * 0.19));
     var gap = Math.min(3, barW / 5);
     var grid = [0, 0.5, 1].map(function (ratio) {
       var y = baseline - plotHeight * ratio;
@@ -165,63 +186,58 @@
     var bands = rows.map(function (row, i) {
       var x = padLeft + step * i + 3, bw = Math.max(4, step - 6);
       if (row.month === ctx.month) {
-        return '<rect class="anx-sel-band" x="' + x + '" y="' + (padTop - 8) + '" width="' + bw + '" height="' + (plotHeight + 14) + '" rx="8"></rect>';
+        return '<rect class="anx-sel-band" x="' + x + '" y="' + (padTop - 6) + '" width="' + bw + '" height="' + (plotHeight + 12) + '" rx="8"></rect>';
       }
       if (compareMonth && row.month === compareMonth) {
-        return '<rect class="anx-cmp-band" x="' + x + '" y="' + (padTop - 8) + '" width="' + bw + '" height="' + (plotHeight + 14) + '" rx="8"></rect>';
+        return '<rect class="anx-cmp-band" x="' + x + '" y="' + (padTop - 6) + '" width="' + bw + '" height="' + (plotHeight + 12) + '" rx="8"></rect>';
       }
       return '';
     }).join('');
 
     var bars = rows.map(function (row, i) {
       var center = padLeft + step * (i + 0.5);
-      var solid = !compareMonth || row.month === ctx.month || row.month === compareMonth;
       var isSelected = row.month === ctx.month;
-      var isCompared = row.month === compareMonth;
-      var labelCls = isSelected ? 'anx-sel-label' : (isCompared ? 'anx-cmp-label' : 'label');
+      var isCompared = Boolean(compareMonth && row.month === compareMonth);
       var highlighted = isSelected || isCompared;
+      var solid = !compareMonth || highlighted;
+      var labelCls = isSelected ? 'anx-sel-label' : (isCompared ? 'anx-cmp-label' : 'label');
+      var showMonth = rows.length <= 6 || i % 2 === 0 || highlighted;
+      var showYear = showMonth && (i === 0 || String(row.month).slice(5) === '01' || highlighted);
+      var funding = num(overviewOf(ctx, row.month).funding_cents);
+      var colTitle = ctx.monthLabel(row.month) + ': spent ' + ctx.money(row.spent_cents) +
+        ' · card funding ' + ctx.money(funding) + ' · refunds ' + ctx.money(row.income_cents);
       var group = series.map(function (s, n) {
         var value = s.value(row);
         var h = value / max * plotHeight;
         var x = center + (n - (series.length - 1) / 2) * (barW + gap) - barW / 2;
+        var tip = ctx.monthLabel(row.month) + ' ' + s.label + ': ' + ctx.money(value);
         return '<rect class="bar ' + s.cls + '" x="' + x + '" y="' + (baseline - h) + '" width="' + barW +
-          '" height="' + h + '" rx="3"><title>' + ctx.esc(ctx.monthLabel(row.month)) + ' ' + s.label + ': ' +
-          ctx.esc(ctx.money(value)) + '</title></rect>' +
-          (n === 0 && (highlighted || rows.length <= 5) ? '<text class="label" x="' + (x + barW / 2) + '" y="' +
-            Math.max(padTop - 2, baseline - h - 5) + '" text-anchor="middle">' +
+          '" height="' + h + '" rx="3"><title>' + ctx.esc(tip) + '</title></rect>' +
+          (n === 0 && highlighted ? '<text class="anx-value" x="' + (x + barW / 2) + '" y="' +
+            Math.max(padTop + 8, baseline - h - 6) + '" text-anchor="middle">' +
             ctx.esc(ctx.integer(Math.round(value / 100))) + '</text>' : '');
       }).join('');
-      return '<g class="' + (solid ? '' : 'anx-dim') + '">' + group +
-        '<text class="' + labelCls + '" x="' + center + '" y="' + (height - 20) + '" text-anchor="middle">' +
-        ctx.esc(shortMonth(ctx, row.month)) + '</text>' +
-        '<text class="label" x="' + center + '" y="' + (height - 6) + '" text-anchor="middle">' +
-        ctx.esc(String(row.month).slice(0, 4)) + '</text></g>';
+      return '<g class="anx-group' + (solid ? '' : ' anx-dim') + '" data-month="' + ctx.esc(row.month) + '">' +
+        '<rect x="' + (padLeft + step * i) + '" y="' + padTop + '" width="' + step + '" height="' + plotHeight +
+        '" fill="none" pointer-events="all"><title>' + ctx.esc(colTitle) + '</title></rect>' +
+        group +
+        (showMonth ? '<text class="' + labelCls + '" x="' + center + '" y="' + (height - 24) +
+          '" text-anchor="middle">' + ctx.esc(shortMonth(ctx, row.month)) + '</text>' : '') +
+        (showYear ? '<text class="label" x="' + center + '" y="' + (height - 8) +
+          '" text-anchor="middle">' + ctx.esc(String(row.month).slice(0, 4)) + '</text>' : '') +
+        '</g>';
     }).join('');
 
     container.innerHTML = '<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Monthly expenditure, card funding and refunds">' +
-      '<rect class="bar-spend" x="' + padLeft + '" y="4" width="10" height="10"></rect>' +
-      '<text class="label" x="' + (padLeft + 14) + '" y="13">Spent</text>' +
-      '<rect class="bar-income" x="' + (padLeft + 62) + '" y="4" width="10" height="10"></rect>' +
-      '<text class="label" x="' + (padLeft + 76) + '" y="13">Card funding</text>' +
-      '<rect class="bar-refund" x="' + (padLeft + 164) + '" y="4" width="10" height="10"></rect>' +
-      '<text class="label" x="' + (padLeft + 178) + '" y="13">Refunds</text>' +
-      '<rect class="anx-cmp-band" x="' + (padLeft + 242) + '" y="4" width="14" height="10" rx="3"></rect>' +
-      '<text class="label" x="' + (padLeft + 262) + '" y="13">Compared</text>' +
       grid + '<line class="axis" x1="' + padLeft + '" y1="' + baseline + '" x2="' + (width - padRight) + '" y2="' + baseline + '"></line>' +
       bands + bars + '</svg>';
 
     if (summaryNode) {
-      function summaryFor(row, tag) {
-        var funding = num(overviewOf(ctx, row.month).funding_cents);
-        return '<span><strong>' + ctx.esc(ctx.monthLabel(row.month)) + ' (' + tag + ')</strong> spent ' +
-          ctx.esc(ctx.money(row.spent_cents)) + ' · funding ' + ctx.esc(ctx.money(funding)) +
-          ' · refunds ' + ctx.esc(ctx.money(row.income_cents)) + '</span>';
-      }
       var current = all.find(function (r) { return r.month === ctx.month; });
       var other = compareMonth ? all.find(function (r) { return r.month === compareMonth; }) : null;
       var parts = [];
-      if (current) parts.push(summaryFor(current, 'selected'));
-      if (other) parts.push(summaryFor(other, 'compared'));
+      if (current) parts.push(summaryFor(ctx, current, 'selected'));
+      if (other) parts.push(summaryFor(ctx, other, 'compared'));
       summaryNode.innerHTML = parts.join('');
     }
   }
@@ -317,10 +333,10 @@
     if (list) list.innerHTML = nicheListHtml(ctx, nicheExpanded);
   }
 
-  window.LedgerPages = window.LedgerPages || {};
-  window.LedgerPageMount = window.LedgerPageMount || {};
+  window.FinaPages = window.FinaPages || {};
+  window.FinaPageMount = window.FinaPageMount || {};
 
-  window.LedgerPages.analytics = function (ctx) {
+  window.FinaPages.analytics = function (ctx) {
     var ov = overviewOf(ctx, ctx.month);
     var others = otherMonths(ctx);
     if (compareSelection && (compareSelection === ctx.month || others.indexOf(compareSelection) < 0)) {
@@ -406,10 +422,17 @@
         return '<option value="' + ctx.esc(m) + '">' + ctx.esc(ctx.monthLabel(m)) + '</option>';
       }).join('') +
       '</select></label>' +
-      '<div class="chart-line" id="analyticsTrend" role="img" aria-label="Monthly expenditure and refunds chart"></div>' +
-      '<div class="anx-summary" id="trendSummary"></div>' +
-      '<p class="anx-note">Card funding is a transfer between accounts, not income. Blue bars show card loads and green bars show refunds; ' +
-      'the shaded band marks ' + ctx.esc(ctx.monthLabel(ctx.month)) + '.</p>' +
+      '<div class="chart-line" id="analyticsTrend" role="img" aria-label="Monthly expenditure, card funding and refunds chart"></div>' +
+      '<div class="chart-legend" aria-hidden="true">' +
+      '<span><i class="bar-spend"></i>Spent</span>' +
+      '<span><i class="bar-funding"></i>Card funding</span>' +
+      '<span><i class="bar-refund"></i>Refunds</span>' +
+      '<span><i class="anx-sel-swatch"></i>Selected</span>' +
+      '<span><i class="anx-cmp-swatch"></i>Compared</span>' +
+      '</div>' +
+      '<div class="anx-summary" id="trendSummary" aria-live="polite"></div>' +
+      '<p class="anx-note">Tap a month bar for its figures. Card funding is a transfer between accounts, not income. ' +
+      'Blue bars show card loads and green bars show refunds; the shaded band marks ' + ctx.esc(ctx.monthLabel(ctx.month)) + '.</p>' +
       '</article>' +
 
       '<article class="surface">' +
@@ -461,7 +484,7 @@
       '</article>';
   };
 
-  window.LedgerPageMount.analytics = function (root, ctx) {
+  window.FinaPageMount.analytics = function (root, ctx) {
     var select = root.querySelector('#compareMonth');
     var trend = root.querySelector('#analyticsTrend');
     var summary = root.querySelector('#trendSummary');
@@ -486,6 +509,16 @@
       clear.addEventListener('click', function () {
         compareSelection = '';
         draw();
+      });
+    }
+    if (trend) {
+      trend.addEventListener('click', function (event) {
+        var node = event.target;
+        while (node && node !== trend && !(node.getAttribute && node.getAttribute('data-month'))) {
+          node = node.parentNode;
+        }
+        if (!node || node === trend) return;
+        showTrendReadout(ctx, summary, node.getAttribute('data-month'), compareSelection);
       });
     }
     if (toggle) {

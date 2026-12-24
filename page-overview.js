@@ -1,4 +1,4 @@
-/* Overview page for the Ledger mobile encrypted stats viewer.
+/* Overview page for the Fina mobile encrypted stats viewer.
    All figures come from ctx; nothing is fetched or hard-coded. */
 (function () {
   'use strict';
@@ -79,10 +79,10 @@
     }));
   }
 
-  window.LedgerPages = window.LedgerPages || {};
-  window.LedgerPageMount = window.LedgerPageMount || {};
+  window.FinaPages = window.FinaPages || {};
+  window.FinaPageMount = window.FinaPageMount || {};
 
-  window.LedgerPages.overview = function (ctx) {
+  window.FinaPages.overview = function (ctx) {
     var esc = ctx.esc;
     var md = ctx.monthData || {};
     var ov = md.overview || {};
@@ -257,7 +257,7 @@
         '<article class="surface">' +
           '<div class="panel-head">' +
             '<div><p class="surface-label">Monthly comparison</p>' +
-              '<h2>Monthly expenditure, card funding and refunds</h2></div>' +
+              '<h2>Monthly spending and refunds</h2></div>' +
           '</div>' +
           '<div class="chart-line" id="overviewMonthlyChart"></div>' +
         '</article>' +
@@ -300,7 +300,7 @@
       '</div>';
   };
 
-  window.LedgerPageMount.overview = function (root, ctx) {
+  window.FinaPageMount.overview = function (root, ctx) {
     ctx.dailyChart(root.querySelector('#dailyTrend'), root.querySelector('#dailyMeta'), ctx.daily, ctx.month);
     ctx.groupedChart(root.querySelector('#overviewMonthlyChart'), ctx.trend, 'Refunds', ctx.month);
 

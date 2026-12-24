@@ -1,6 +1,6 @@
 'use strict';
 
-var CACHE_NAME = 'ledger-stats-shell-v2';
+var CACHE_NAME = 'fina-shell-v3';
 var SHELL = [
   './',
   './index.html',
@@ -9,7 +9,7 @@ var SHELL = [
   './page-overview.js',
   './page-analytics.js',
   './page-budgets.js',
-  './page-activity.js',
+  './page-transactions.js',
   './manifest.webmanifest',
   './icon.png'
 ];

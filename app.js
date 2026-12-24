@@ -1,10 +1,10 @@
-/* Shared shell, decryption, utilities and chart primitives for Ledger mobile.
-   Page renderers live in page-*.js and register on window.LedgerPages. */
+/* Shared shell, decryption, utilities and mobile chart primitives for Fina.
+   Page renderers live in page-*.js and register on window.FinaPages. */
 (function () {
   'use strict';
 
   var PBKDF2_ITERATIONS = 250000;
-  var PAGES = ['overview', 'analytics', 'budgets', 'activity'];
+  var PAGES = ['overview', 'analytics', 'budgets', 'transactions'];
   var snapshot = null;
   var currentPage = 'overview';
   var currentMonth = null;
@@ -69,49 +69,46 @@
     });
   }
 
-  /* ---- chart primitives ---- */
+  /* ---- mobile chart primitives: tall 4:3, fewer ticks, large labels, touch crosshair ---- */
   function groupedChart(node, rows, secondLabel, selectedMonth) {
     if (!node) return;
     if (!rows || !rows.length) { node.innerHTML = empty('No completed statements yet.'); return; }
-    var width = 720, height = 220, padLeft = 48, padRight = 16, padTop = 40, padBottom = 34;
-    var plotWidth = width - padLeft - padRight, plotHeight = height - padTop - padBottom;
+    var width = 420, height = 300, padLeft = 46, padRight = 10, padTop = 44, padBottom = 44;
+    var plotW = width - padLeft - padRight, plotH = height - padTop - padBottom;
     var max = Math.max(1, Math.max.apply(null, rows.map(function (r) {
       return Math.max(r.spent_cents || 0, r.income_cents || 0);
     })));
-    var step = plotWidth / rows.length;
-    var barWidth = Math.min(26, Math.max(8, step * 0.28));
+    var step = plotW / rows.length;
+    var barW = Math.min(22, Math.max(7, step * 0.28));
     var grid = [0, 0.5, 1].map(function (ratio) {
-      var y = padTop + plotHeight * (1 - ratio);
-      return '<line class="grid" x1="' + padLeft + '" y1="' + y + '" x2="' + (width - padRight) + '" y2="' + y + '"></line>';
+      var y = padTop + plotH * (1 - ratio);
+      return '<line class="grid" x1="' + padLeft + '" y1="' + y + '" x2="' + (width - padRight) + '" y2="' + y + '"></line>' +
+        '<text class="label" x="' + (padLeft - 6) + '" y="' + (y + 4) + '" text-anchor="end">' +
+        esc(integer(Math.round(max * ratio / 100))) + '</text>';
     }).join('');
     var bars = rows.map(function (row, i) {
       var center = padLeft + step * i + step / 2;
-      var spendH = Math.max(0, (row.spent_cents || 0) / max * plotHeight);
-      var incomeH = Math.max(0, (row.income_cents || 0) / max * plotHeight);
-      var spendX = center - barWidth - 2, incomeX = center + 2;
-      var label = monthLabel(row.month) + (row.month === selectedMonth ? ' (selected)' : '');
-      return '<rect class="bar bar-spend" x="' + spendX + '" y="' + (padTop + plotHeight - spendH) +
-        '" width="' + barWidth + '" height="' + spendH + '" rx="3"><title>' + esc(row.month) +
-        ' spent: ' + esc(money(row.spent_cents)) + '</title></rect>' +
-        '<rect class="bar bar-income" x="' + incomeX + '" y="' + (padTop + plotHeight - incomeH) +
-        '" width="' + barWidth + '" height="' + incomeH + '" rx="3"><title>' + esc(row.month) +
-        ' ' + esc((secondLabel || 'refunds').toLowerCase()) + ': ' + esc(money(row.income_cents)) +
+      var sh = Math.max(0, (row.spent_cents || 0) / max * plotH);
+      var ih = Math.max(0, (row.income_cents || 0) / max * plotH);
+      var sx = center - barW - 2, ix = center + 2;
+      var short = monthLabel(row.month).split(' ')[0];
+      return '<rect class="bar bar-spend" x="' + sx + '" y="' + (padTop + plotH - sh) +
+        '" width="' + barW + '" height="' + sh + '" rx="3"><title>' + esc(row.month) +
+        ' spent ' + esc(money(row.spent_cents)) + '</title></rect>' +
+        '<rect class="bar bar-income" x="' + ix + '" y="' + (padTop + plotH - ih) +
+        '" width="' + barW + '" height="' + ih + '" rx="3"><title>' + esc(row.month) +
+        ' ' + esc((secondLabel || 'refunds').toLowerCase()) + ' ' + esc(money(row.income_cents)) +
         '</title></rect>' +
-        '<text class="label" x="' + (spendX + barWidth / 2 - 8) + '" y="' + (padTop + plotHeight - spendH - 5) +
-        '" text-anchor="middle">' + esc(integer(Math.round((row.spent_cents || 0) / 100))) + '</text>' +
-        '<text class="label" x="' + (incomeX + barWidth / 2 + 8) + '" y="' + (padTop + plotHeight - incomeH - 5) +
-        '" text-anchor="middle">' + esc(integer(Math.round((row.income_cents || 0) / 100))) + '</text>' +
-        '<text class="label" x="' + center + '" y="' + (height - 10) + '" text-anchor="middle">' + esc(label) + '</text>';
+        '<text class="label" x="' + center + '" y="' + (height - 18) + '" text-anchor="middle"' +
+        (row.month === selectedMonth ? ' font-weight="800" fill="#28150F"' : '') + '>' + esc(short) + '</text>';
     }).join('');
     node.innerHTML = '<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Monthly spending and ' +
       esc(secondLabel || 'refunds') + '">' +
-      '<rect class="bar-spend" x="' + padLeft + '" y="4" width="10" height="10"></rect>' +
-      '<text class="label" x="' + (padLeft + 15) + '" y="13">Spent (HKD)</text>' +
-      '<rect class="bar-income" x="' + (padLeft + 110) + '" y="4" width="10" height="10"></rect>' +
-      '<text class="label" x="' + (padLeft + 125) + '" y="13">' + esc(secondLabel || 'Refunds') + ' (HKD)</text>' +
-      grid + bars +
-      '<text class="label" x="' + (padLeft - 8) + '" y="' + (padTop + 4) + '" text-anchor="end">' + esc(integer(max / 100)) + '</text>' +
-      '<text class="label" x="' + (padLeft - 8) + '" y="' + (padTop + plotHeight + 4) + '" text-anchor="end">0</text></svg>';
+      '<rect class="bar-spend" x="' + padLeft + '" y="10" width="10" height="10"></rect>' +
+      '<text class="label" x="' + (padLeft + 15) + '" y="19">Spent</text>' +
+      '<rect class="bar-income" x="' + (padLeft + 95) + '" y="10" width="10" height="10"></rect>' +
+      '<text class="label" x="' + (padLeft + 110) + '" y="19">' + esc(secondLabel || 'Refunds') + '</text>' +
+      grid + bars + '</svg>';
   }
 
   function dailyChart(node, metaNode, dailyRows, monthKey) {
@@ -130,56 +127,58 @@
     for (var t = start; t <= end; t = new Date(t.getTime() + 86400000)) {
       days.push(t.toISOString().slice(0, 10));
     }
+    var W = 420, H = 310, padL = 46, padR = 12, padT = 24, padB = 44;
+    var plotW = W - padL - padR, plotH = H - padT - padB;
     var max = Math.max(1, Math.max.apply(null, Object.values(totals)));
-    var x = function (i) { return 50 + i * 1040 / Math.max(1, days.length - 1); };
-    var y = function (d) { return 210 - (totals[d] || 0) / max * 185; };
+    var x = function (i) { return padL + i * plotW / Math.max(1, days.length - 1); };
+    var y = function (d) { return padT + plotH - (totals[d] || 0) / max * plotH; };
     var peak = dates.reduce(function (a, b) { return totals[b] > totals[a] ? b : a; });
     var low = dates.reduce(function (a, b) { return totals[b] < totals[a] ? b : a; });
     if (metaNode) metaNode.textContent = 'Peak ' + formatDay(peak) + ': ' + money(totals[peak]) +
-      ' · Lowest spending day ' + formatDay(low) + ': ' + money(totals[low]);
-    var every = Math.ceil(days.length / 10);
+      ' · Lowest ' + formatDay(low) + ': ' + money(totals[low]);
+    var every = Math.max(5, Math.ceil(days.length / 5));
     node.innerHTML = '<div class="xh-readout" aria-live="polite"></div>' +
-      '<svg class="xh-plot" viewBox="0 0 1100 240" tabindex="0" role="img" aria-label="Daily spending trend">' +
+      '<svg class="xh-plot" viewBox="0 0 ' + W + ' ' + H + '" tabindex="0" role="img" aria-label="Daily spending trend">' +
       [0, 0.25, 0.5, 0.75, 1].map(function (f) {
-        return '<line class="' + (f ? 'grid' : 'axis') + '" x1="50" y1="' + (210 - f * 185) +
-          '" x2="1090" y2="' + (210 - f * 185) + '"></line>' +
-          '<text class="label" x="44" y="' + (214 - f * 185) + '" text-anchor="end">' +
+        var yy = padT + plotH * (1 - f);
+        return '<line class="' + (f ? 'grid' : 'axis') + '" x1="' + padL + '" y1="' + yy +
+          '" x2="' + (W - padR) + '" y2="' + yy + '"></line>' +
+          '<text class="label" x="' + (padL - 6) + '" y="' + (yy + 4) + '" text-anchor="end">' +
           esc(integer(Math.round(max * f / 100))) + '</text>';
       }).join('') +
       '<polyline class="trend-line" points="' + days.map(function (d, i) { return x(i) + ',' + y(d); }).join(' ') + '"></polyline>' +
       days.map(function (d, i) {
-        return '<circle class="trend-dot" cx="' + x(i) + '" cy="' + y(d) + '" r="' + (d === peak ? 6 : 3) + '"></circle>' +
-          (i % every ? '' : '<text class="label" x="' + x(i) + '" y="232" text-anchor="middle">' +
-            d.slice(8) + '/' + d.slice(5, 7) + '</text>');
+        return '<circle class="trend-dot" cx="' + x(i) + '" cy="' + y(d) + '" r="' + (d === peak ? 5 : 2.5) + '"></circle>' +
+          (i % every === 0 || i === days.length - 1
+            ? '<text class="label" x="' + x(i) + '" y="' + (H - 14) + '" text-anchor="middle">' +
+              d.slice(8) + '/' + d.slice(5, 7) + '</text>' : '');
       }).join('') +
-      '<g class="xh" hidden><line class="xh-line xh-v" y1="25" y2="210"></line>' +
-      '<line class="xh-line xh-h" x1="50" x2="1090"></line><circle class="xh-point" r="6"></circle>' +
-      '<g class="xh-ytag"><rect x="0" y="-9" width="49" height="18" rx="4"></rect><text x="24.5" y="4" text-anchor="middle"></text></g>' +
-      '<g class="xh-xtag"><rect x="-40" y="218" width="80" height="20" rx="4"></rect><text y="232" text-anchor="middle"></text></g></g></svg>';
+      '<g class="xh" hidden><line class="xh-line xh-v" y1="' + padT + '" y2="' + (padT + plotH) + '"></line>' +
+      '<circle class="xh-point" r="6"></circle>' +
+      '<g class="xh-ytag"><rect x="-46" y="-11" width="46" height="22" rx="6"></rect><text x="-23" y="4" text-anchor="middle"></text></g>' +
+      '<g class="xh-xtag"><rect x="-42" y="0" width="84" height="22" rx="6"></rect><text x="0" y="15" text-anchor="middle"></text></g></g></svg>';
     var svg = node.querySelector('svg'), layer = svg.querySelector('.xh'), readout = node.querySelector('.xh-readout');
     var part = function (sel) { return layer.querySelector(sel); };
     var idx = days.length - 1;
-    var show = function (i, pointerY) {
+    var show = function (i) {
       idx = Math.max(0, Math.min(days.length - 1, i));
       var day = days[idx], px = x(idx), py = y(day), n = counts[day] || 0;
-      var hy = Math.max(25, Math.min(210, pointerY == null ? py : pointerY));
       layer.removeAttribute('hidden');
       part('.xh-v').setAttribute('x1', px); part('.xh-v').setAttribute('x2', px);
-      part('.xh-h').setAttribute('y1', hy); part('.xh-h').setAttribute('y2', hy);
       part('.xh-point').setAttribute('cx', px); part('.xh-point').setAttribute('cy', py);
-      part('.xh-ytag').setAttribute('transform', 'translate(0 ' + hy + ')');
-      part('.xh-ytag text').textContent = integer(Math.round((210 - hy) / 185 * max / 100));
-      part('.xh-xtag').setAttribute('transform', 'translate(' + Math.max(40, Math.min(1060, px)) + ' 0)');
-      part('.xh-xtag text').textContent = day.slice(8) + '/' + day.slice(5, 7) + '/' + day.slice(0, 4);
+      part('.xh-ytag').setAttribute('transform', 'translate(' + Math.max(padL + 48, px) + ' ' + py + ')');
+      part('.xh-ytag text').textContent = integer(Math.round((totals[day] || 0) / 100));
+      part('.xh-xtag').setAttribute('transform', 'translate(' + Math.max(48, Math.min(W - 48, px)) + ' ' + (H - 42) + ')');
+      part('.xh-xtag text').textContent = day.slice(8) + '/' + day.slice(5, 7);
       readout.innerHTML = '<span>' + esc(formatDay(day)) + '</span><strong>' + esc(money(totals[day] || 0)) +
         '</strong><span>' + n + ' transaction' + (n === 1 ? '' : 's') + '</span>';
     };
-    var hide = function () { layer.setAttribute('hidden', ''); readout.textContent = 'Drag or tap the chart to read a day'; };
+    var hide = function () { layer.setAttribute('hidden', ''); readout.textContent = 'Tap or drag the chart to read a day'; };
     var track = function (event) {
       var matrix = svg.getScreenCTM();
       if (!matrix) return;
       var point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-      show(Math.round((point.x - 50) / 1040 * Math.max(1, days.length - 1)), point.y);
+      show(Math.round((point.x - padL) / plotW * Math.max(1, days.length - 1)));
     };
     svg.addEventListener('pointermove', track);
     svg.addEventListener('pointerdown', track);
@@ -202,10 +201,10 @@
       var cls = row.accent ? ' accent' : (row.over ? ' over' : '');
       return '<div class="bar-row">' +
         '<span class="bar-label" title="' + esc(row.label) + '">' + esc(row.label) + '</span>' +
+        '<span class="bar-value">' + esc(options.money === false ? integer(row.value) : money(row.value)) + '</span>' +
         '<progress class="bar-track' + cls + '" max="100" value="' + share + '" aria-label="' +
         esc(row.label) + ': ' + esc(money(row.value)) + '"></progress>' +
-        '<span class="bar-value">' + esc(options.money === false ? integer(row.value) : money(row.value)) + '</span>' +
-        (row.meta ? '<span class="surface-note" style="grid-column:1/-1">' + esc(row.meta) + '</span>' : '') +
+        (row.meta ? '<span class="bar-meta">' + esc(row.meta) + '</span>' : '') +
         '</div>';
     }).join('') + '</div>';
   }
@@ -225,36 +224,37 @@
   function budgetChart(node, rows, selectedMonth) {
     if (!node) return;
     if (!rows || !rows.length) { node.innerHTML = empty('No budget history yet.'); return; }
-    var width = 720, height = 220, padLeft = 48, padRight = 16, padTop = 40, padBottom = 34;
-    var plotWidth = width - padLeft - padRight, plotHeight = height - padTop - padBottom;
+    var width = 420, height = 300, padLeft = 46, padRight = 10, padTop = 44, padBottom = 44;
+    var plotW = width - padLeft - padRight, plotH = height - padTop - padBottom;
     var max = Math.max(1, Math.max.apply(null, rows.map(function (r) {
       return Math.max(r.budget_cents || 0, r.spent_cents || 0);
     })));
-    var step = plotWidth / rows.length, barWidth = Math.min(26, Math.max(8, step * 0.28));
+    var step = plotW / rows.length, barW = Math.min(22, Math.max(7, step * 0.28));
     var grid = [0, 0.5, 1].map(function (ratio) {
-      var y = padTop + plotHeight * (1 - ratio);
-      return '<line class="grid" x1="' + padLeft + '" y1="' + y + '" x2="' + (width - padRight) + '" y2="' + y + '"></line>';
+      var y = padTop + plotH * (1 - ratio);
+      return '<line class="grid" x1="' + padLeft + '" y1="' + y + '" x2="' + (width - padRight) + '" y2="' + y + '"></line>' +
+        '<text class="label" x="' + (padLeft - 6) + '" y="' + (y + 4) + '" text-anchor="end">' +
+        esc(integer(Math.round(max * ratio / 100))) + '</text>';
     }).join('');
     var bars = rows.map(function (row, i) {
       var center = padLeft + step * i + step / 2;
-      var bh = Math.max(0, (row.budget_cents || 0) / max * plotHeight);
-      var sh = Math.max(0, (row.spent_cents || 0) / max * plotHeight);
-      var bx = center - barWidth - 2, sx = center + 2;
+      var bh = Math.max(0, (row.budget_cents || 0) / max * plotH);
+      var sh = Math.max(0, (row.spent_cents || 0) / max * plotH);
+      var bx = center - barW - 2, sx = center + 2;
       var over = (row.budget_cents || 0) > 0 && (row.spent_cents || 0) > (row.budget_cents || 0);
-      return '<rect class="bar bar-income" x="' + bx + '" y="' + (padTop + plotHeight - bh) +
-        '" width="' + barWidth + '" height="' + bh + '" rx="3"><title>Budget ' + esc(money(row.budget_cents)) + '</title></rect>' +
-        '<rect class="bar ' + (over ? 'bar-over' : 'bar-spend') + '" x="' + sx + '" y="' + (padTop + plotHeight - sh) +
-        '" width="' + barWidth + '" height="' + sh + '" rx="3"><title>Spent ' + esc(money(row.spent_cents)) + '</title></rect>' +
-        '<text class="label" x="' + center + '" y="' + (height - 10) + '" text-anchor="middle">' +
-        esc(monthLabel(row.month) + (row.month === selectedMonth ? ' (selected)' : '')) + '</text>';
+      return '<rect class="bar bar-income" x="' + bx + '" y="' + (padTop + plotH - bh) +
+        '" width="' + barW + '" height="' + bh + '" rx="3"><title>Budget ' + esc(money(row.budget_cents)) + '</title></rect>' +
+        '<rect class="bar ' + (over ? 'bar-over' : 'bar-spend') + '" x="' + sx + '" y="' + (padTop + plotH - sh) +
+        '" width="' + barW + '" height="' + sh + '" rx="3"><title>Spent ' + esc(money(row.spent_cents)) + '</title></rect>' +
+        '<text class="label" x="' + center + '" y="' + (height - 18) + '" text-anchor="middle"' +
+        (row.month === selectedMonth ? ' font-weight="800" fill="#28150F"' : '') + '>' +
+        esc(monthLabel(row.month).split(' ')[0]) + '</text>';
     }).join('');
     node.innerHTML = '<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Budget versus actual by month">' +
-      '<rect class="bar-income" x="' + padLeft + '" y="4" width="10" height="10"></rect>' +
-      '<text class="label" x="' + (padLeft + 15) + '" y="13">Budget (HKD)</text>' +
-      '<rect class="bar-spend" x="' + (padLeft + 110) + '" y="4" width="10" height="10"></rect>' +
-      '<text class="label" x="' + (padLeft + 125) + '" y="13">Spent (HKD)</text>' + grid + bars +
-      '<text class="label" x="' + (padLeft - 8) + '" y="' + (padTop + 4) + '" text-anchor="end">' +
-      esc(integer(max / 100)) + '</text></svg>';
+      '<rect class="bar-income" x="' + padLeft + '" y="10" width="10" height="10"></rect>' +
+      '<text class="label" x="' + (padLeft + 15) + '" y="19">Budget</text>' +
+      '<rect class="bar-spend" x="' + (padLeft + 95) + '" y="10" width="10" height="10"></rect>' +
+      '<text class="label" x="' + (padLeft + 110) + '" y="19">Spent</text>' + grid + bars + '</svg>';
   }
 
   function budgetProgressChart(node, budget, spent, name) {
@@ -263,8 +263,8 @@
     var over = budget > 0 && spent > budget;
     node.innerHTML = '<div class="bar-list"><div class="bar-row">' +
       '<span class="bar-label">' + esc(name || 'Budget') + '</span>' +
-      '<progress class="bar-track ' + (over ? 'over' : 'accent') + '" max="100" value="' + pct + '"></progress>' +
-      '<span class="bar-value">' + esc(pct + '%') + '</span></div></div>' +
+      '<span class="bar-value">' + esc(pct + '%') + '</span>' +
+      '<progress class="bar-track ' + (over ? 'over' : 'accent') + '" max="100" value="' + pct + '"></progress></div></div>' +
       '<div class="chart-legend"><span>' + esc(money(spent)) + ' of ' + esc(money(budget)) + '</span></div>';
   }
 
@@ -291,9 +291,9 @@
       render();
     }
   };
-  window.LedgerContext = ctx;
-  window.LedgerPages = window.LedgerPages || {};
-  window.LedgerPageMount = window.LedgerPageMount || {};
+  window.FinaContext = ctx;
+  window.FinaPages = window.FinaPages || {};
+  window.FinaPageMount = window.FinaPageMount || {};
 
   function navigate(page) {
     if (PAGES.indexOf(page) < 0) page = 'overview';
@@ -314,7 +314,7 @@
 
   function render() {
     if (!snapshot) return;
-    var fn = window.LedgerPages[currentPage];
+    var fn = window.FinaPages[currentPage];
     var root = document.getElementById('page-' + currentPage);
     if (!fn || !root) return;
     var local = Object.assign({}, ctx, {
@@ -326,7 +326,7 @@
     });
     try {
       root.innerHTML = fn(local);
-      if (window.LedgerPageMount[currentPage]) window.LedgerPageMount[currentPage](root, local);
+      if (window.FinaPageMount[currentPage]) window.FinaPageMount[currentPage](root, local);
     } catch (err) {
       root.innerHTML = empty('Could not render this page.');
     }
@@ -342,7 +342,7 @@
   }
 
   function unlock(phrase) {
-    var el = document.getElementById('ledger-data');
+    var el = document.getElementById('fina-data');
     var msg = document.getElementById('unlockError');
     if (!crypto || !crypto.subtle || !window.isSecureContext) {
       msg.textContent = 'This browser cannot decrypt the file. Open it in Chrome on Android or from an HTTPS address.';
@@ -374,7 +374,7 @@
   }
 
   function init() {
-    var payloadEl = document.getElementById('ledger-data');
+    var payloadEl = document.getElementById('fina-data');
     var form = document.getElementById('unlockForm');
     if (!payloadEl || !payloadEl.textContent.trim()) {
       document.getElementById('unlockError').textContent = 'No data bundled in this viewer.';
