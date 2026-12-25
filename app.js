@@ -417,6 +417,7 @@
     try {
       root.innerHTML = fn(local);
       if (window.FinaPageMount[currentPage]) window.FinaPageMount[currentPage](root, local);
+      if (currentPage === 'transactions') rowList(root);
     } catch (err) {
       root.innerHTML = empty('Could not render this page.');
     }
@@ -434,6 +435,87 @@
     }).join('');
     sel.value = currentMonth;
     updateMonthHelp();
+    monthRail(sel);
+  }
+
+  // Year rail like the laptop's. It drives the (hidden) month select.
+  function monthRail(sel) {
+    var rail = document.getElementById('monthRail');
+    if (!rail) {
+      rail = document.createElement('div'); rail.id = 'monthRail';
+      sel.hidden = true; sel.parentNode.parentNode.appendChild(rail);
+      rail.addEventListener('click', function (e) {
+        var b = e.target.closest('button[data-month]');
+        if (!b) return;
+        e.preventDefault();
+        sel.value = b.getAttribute('data-month');
+        sel.dispatchEvent(new Event('change'));
+        monthRail(sel);
+      });
+    }
+    var have = Array.prototype.map.call(sel.options, function (o) { return o.value; }).filter(function (v) { return v !== 'all'; }).sort();
+    var years = [...new Set(have.map(function (m) { return m.slice(0, 4); }))];
+    var year = currentMonth === 'all' ? years[years.length - 1] : currentMonth.slice(0, 4);
+    function btn(value, label, extra) {
+      return '<button type="button" data-month="' + esc(value) + '" aria-pressed="' + (value === currentMonth) + '" ' + (extra || '') + '>' + label + '</button>';
+    }
+    function step(d, sign) {
+      var next = years[years.indexOf(year) + d];
+      return btn(next ? have.filter(function (m) { return m.startsWith(next); }).pop() : '', sign, next ? '' : 'disabled');
+    }
+    rail.innerHTML = '<div class="rail-top">' + btn('all', 'All Months') + '<span>' + step(-1, '&lsaquo;') + '<strong>' + esc(year || '') + '</strong>' + step(1, '&rsaquo;') + '</span></div><div class="rail-grid">' +
+      'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ').map(function (name, i) {
+        var value = year + '-' + String(i + 1).padStart(2, '0');
+        return btn(value, name, have.indexOf(value) < 0 ? 'disabled' : '');
+      }).join('') + '</div>';
+  }
+
+  // Individual transactions, following the page's filters, with CSV export.
+  function rowList(root) {
+    var card = document.createElement('article');
+    card.className = 'surface rows-card';
+    var filterCard = root.querySelector('#txnCount').closest('article, section, .surface');
+    filterCard.after(card);
+    var limit = 50;
+    var types = { expense: 'Debit', income: 'Refund', transfer: 'Funding' };
+    function val(id) { var el = root.querySelector('#' + id); return el ? el.value : ''; }
+    function matches() {
+      var q = val('txnSearch').toLowerCase(), dir = val('txnDirection'), broad = val('txnBroad'), niche = val('txnNiche').split('/').pop().trim(), from = val('txnFrom'), to = val('txnTo');
+      return (snapshot.transactions || []).filter(function (r) {
+        return (currentMonth === 'all' || r.month === currentMonth) && (!dir || r.direction === dir) &&
+          (!broad || r.broad === broad) && (!niche || r.niche === niche) && (!from || r.date >= from) && (!to || r.date <= to) &&
+          (!q || [r.merchant, r.description, r.broad, r.niche].join(' ').toLowerCase().indexOf(q) >= 0);
+      }).sort(function (a, b) { return b.date.localeCompare(a.date); });
+    }
+    function draw() {
+      var rows = matches();
+      card.innerHTML = '<p class="surface-label">All transactions</p>' + (!snapshot.transactions ? '<p class="surface-note">Publish again with transactions included to see them here.</p>' :
+        '<p class="surface-note">' + rows.length + ' rows</p><ul class="rows-list">' + rows.slice(0, limit).map(function (r) {
+          return '<li><div><strong>' + esc(r.merchant || r.description || r.broad || 'Transaction') + '</strong><small>' + esc(r.date + ' \u00b7 ' + (types[r.direction] || r.direction) + ' \u00b7 ' + [r.broad, r.niche].filter(Boolean).join(' / ')) + '</small></div><span>' + esc(money(r.amount_cents)) + '</span></li>';
+        }).join('') + '</ul>' + (rows.length > limit ? '<button type="button" class="button" data-more>Show more</button>' : '') + '<button type="button" class="button" data-csv>Export CSV</button>');
+    }
+    card.addEventListener('click', function (e) {
+      if (e.target.closest('[data-more]')) { limit += 50; draw(); }
+      if (!e.target.closest('[data-csv]')) return;
+      var cols = ['date', 'direction', 'merchant', 'description', 'broad', 'niche', 'amount_cents'];
+      var csv = [cols.join(',')].concat(matches().map(function (r) {
+        return cols.map(function (c) {
+          var v = c === 'amount_cents' ? (r[c] / 100).toFixed(2) : String(r[c] || '');
+          if (/^[=+\-@]/.test(v)) v = "'" + v;
+          return '"' + v.replace(/"/g, '""') + '"';
+        }).join(',');
+      })).join('\r\n');
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = 'fina-' + currentMonth + '.csv';
+      a.click();
+    });
+    ['input', 'change', 'click'].forEach(function (type) {
+      root.querySelectorAll(type === 'click' ? '#txnClear' : '#txnSearch,#txnDirection,#txnBroad,#txnNiche,#txnFrom,#txnTo').forEach(function (el) {
+        el.addEventListener(type, function () { limit = 50; draw(); });
+      });
+    });
+    draw();
   }
 
   function updateMonthHelp() {
@@ -441,6 +523,13 @@
       ? 'Showing All Months. Choose a month to narrow this page.'
       : 'Showing ' + monthLabel(currentMonth) + '. Choose All Months to see the full history.';
   }
+
+  // The passphrase is remembered on this device until Lock is pressed.
+  var SAVED = 'fina-passphrase';
+  function remember(value) {
+    try { if (value === null) localStorage.removeItem(SAVED); else localStorage.setItem(SAVED, value); } catch (err) {}
+  }
+  function saved() { try { return localStorage.getItem(SAVED); } catch (err) { return null; } }
 
   function unlock(phrase) {
     var el = document.getElementById('fina-data');
@@ -456,17 +545,20 @@
     }
     decrypt(payload, phrase).then(function (data) {
       snapshot = data;
+      remember(phrase);
       document.getElementById('passphrase').value = '';
       msg.textContent = '';
       document.getElementById('unlockScreen').hidden = true;
       document.getElementById('appShell').hidden = false;
       navigate('overview');
     }).catch(function () {
+      remember(null);
       msg.textContent = 'Incorrect passphrase.';
     });
   }
 
   function lock() {
+    remember(null);
     snapshot = null;
     document.querySelectorAll('.page').forEach(function (el) { el.innerHTML = ''; });
     document.getElementById('passphrase').value = '';
@@ -499,6 +591,7 @@
         navigator.serviceWorker.register('sw.js').catch(function () {});
       });
     }
+    if (saved()) unlock(saved());
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

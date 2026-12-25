@@ -172,7 +172,7 @@
     return '<div class="page-heading">' +
         '<p class="eyebrow">Statement transactions</p>' +
         '<h1>Transactions</h1>' +
-        '<p class="page-subtitle">Search and filter aggregate statement figures. Individual transactions and statement descriptions are not shared.</p>' +
+        '<p class="page-subtitle">Search, filter and export your statement transactions.</p>' +
       '</div>' +
 
       '<article class="surface" aria-label="Filter transactions">' +

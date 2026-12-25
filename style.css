@@ -231,3 +231,21 @@ button, a, input, select { touch-action: manipulation; }
   .mini, .kpi, .stat-cell { padding: 10px; }
   .mini-number { font-size: 18px; }
 }
+
+/* Month rail and transaction list */
+.month-select[hidden] { display: none; }
+#monthRail { width: 100%; margin-top: 6px; }
+#monthRail button { font: inherit; font-size: 13px; padding: 7px 4px; border: 1px solid rgba(40,21,15,.15); border-radius: 8px; background: transparent; color: inherit; }
+#monthRail button[aria-pressed="true"] { background: #2F110B; color: #F4F0E5; }
+#monthRail button:disabled { opacity: .3; }
+.rail-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+#monthRail .rail-top button { padding: 6px 12px; }
+.rail-top strong { margin: 0 8px; }
+.rail-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.rows-card { margin-top: 12px; }
+.rows-list { list-style: none; margin: 0; padding: 0; }
+.rows-list li { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(40,21,15,.1); }
+.rows-list div { min-width: 0; overflow-wrap: anywhere; }
+.rows-list small { display: block; opacity: .65; }
+.rows-list span { white-space: nowrap; }
+.rows-card .button { margin: 10px 8px 0 0; }
