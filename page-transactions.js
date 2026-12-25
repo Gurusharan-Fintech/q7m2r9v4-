@@ -11,10 +11,17 @@
   }
 
   function monthDaily(ctx) {
-    var month = ctx.month || '';
-    return rowsOf(ctx.daily).filter(function (row) {
-      return !month || String(row.day || '').slice(0, 7) === month;
+    var rows = rowsOf(ctx.daily);
+    var month = ctx.month;
+    var byDay = new Map();
+    rows.forEach(function (row) {
+      if (month && month !== 'all' && String(row.month || row.day).slice(0, 7) !== month) return;
+      var entry = byDay.get(row.day) || { day: row.day, spent_cents: 0, count: 0 };
+      entry.spent_cents += Number(row.spent_cents || 0);
+      entry.count += Number(row.count || 0);
+      byDay.set(row.day, entry);
     });
+    return [...byDay.values()];
   }
 
   function filterDaily(rows, filters, ctx) {
@@ -43,11 +50,17 @@
     return String(text || '').toLowerCase().indexOf(needle) >= 0;
   }
 
-  function filterCategories(rows, filters) {
-    return rows.filter(function (row) {
+  function filterCategories(niches, broadCategories, filters) {
+    var rows = niches.filter(function (row) {
       if (filters.broad && String(row.broad || '') !== filters.broad) return false;
       if (filters.niche && String(row.name || '') !== filters.niche) return false;
       return matchName(String(row.name || '') + ' ' + String(row.broad || ''), filters.q);
+    });
+    if (rows.length || !filters.broad || filters.niche || niches.some(function (row) { return row.broad === filters.broad; })) return rows;
+    return broadCategories.filter(function (row) {
+      return row.name === filters.broad && matchName(row.name, filters.q);
+    }).map(function (row) {
+      return { broad: row.name, total_cents: row.actual_cents, pct_of_spending: row.pct_of_spending, transaction_count: row.transaction_count };
     });
   }
 
@@ -95,7 +108,7 @@
 
   function incomeRowsHtml(rows, ctx) {
     var esc = ctx.esc, money = ctx.money, integer = ctx.integer;
-    if (!rows.length) return '<tr><td colspan="3">' + esc('No income sources recorded for this month.') + '</td></tr>';
+    if (!rows.length) return '<tr><td colspan="3">' + esc('No refund sources match this view.') + '</td></tr>';
     return rows.map(function (row) {
       return '<tr>' +
         '<td>' + esc(row.source || '—') + '</td>' +
@@ -144,21 +157,7 @@
       return (b.total_cents || 0) - (a.total_cents || 0) || (b.transaction_count || 0) - (a.transaction_count || 0);
     });
     var daily = newestFirst(monthDaily(ctx));
-
-    var summary = [
-      ['Total spent', money(overview.total_spent_cents), 'Debits in ' + ctx.monthLabel(ctx.month)],
-      ['Transactions', integer(overview.transaction_count), integer(overview.expense_transaction_count) + ' expenses · ' + integer(overview.income_transaction_count) + ' credits'],
-      ['Average transaction', money(overview.average_transaction_value_cents), 'Across counted transactions'],
-      ['Highest expense', money(overview.highest_expense_cents), 'Largest single debit'],
-      ['Lowest expense', money(overview.lowest_expense_cents), 'Smallest single debit'],
-      ['Average daily spend', money(overview.average_daily_expenditure_cents), 'Mean across calendar days']
-    ].map(function (card) {
-      return '<div class="mini kpi">' +
-        '<p class="surface-label">' + esc(card[0]) + '</p>' +
-        '<p class="mini-number">' + esc(card[1]) + '</p>' +
-        '<p class="surface-note">' + esc(card[2]) + '</p>' +
-        '</div>';
-    }).join('');
+    var scopeLabel = ctx.monthLabel(ctx.month);
 
     var broadOpts = broadOptions(niches, broadCategories).map(function (name) {
       return '<option value="' + esc(name) + '">' + esc(name) + '</option>';
@@ -171,34 +170,23 @@
 
     var pages = Math.max(1, Math.ceil(daily.length / PAGE_SIZE));
     return '<div class="page-heading">' +
-        '<p class="eyebrow">Statement figures</p>' +
+        '<p class="eyebrow">Statement ledger</p>' +
         '<h1>Transactions</h1>' +
-        '<p class="page-subtitle">Filter aggregate daily, category, merchant and income totals for ' +
-          esc(ctx.monthLabel(ctx.month)) + '.</p>' +
+        '<p class="page-subtitle">Search and filter aggregate statement figures. Individual transactions and statement descriptions are not shared.</p>' +
       '</div>' +
 
-      '<article class="surface">' +
-        '<p class="surface-label">Privacy</p>' +
-        '<p class="surface-note">This encrypted snapshot holds only aggregate figures. Individual transaction rows and statement descriptions are withheld so statement data stays private.</p>' +
-      '</article>' +
-
-      '<div class="mini-grid">' + summary + '</div>' +
-
-      '<article class="surface">' +
-        '<div class="panel-head">' +
-          '<div><p class="surface-label">Filter figures</p><h2>Refine transactions</h2></div>' +
-          '<span class="panel-meta">' + esc(ctx.monthLabel(ctx.month)) + '</span>' +
-        '</div>' +
+      '<article class="surface" aria-label="Filter transactions">' +
+        '<p class="surface-note">' + esc(scopeLabel) + ' · Date filters apply only to daily totals. Category filters apply only to category totals.</p>' +
         '<div class="control-row">' +
           '<label class="field" style="flex:1 1 100%"><span>Search</span>' +
-            '<input id="txnSearch" type="search" placeholder="Day, category or merchant…" autocomplete="off">' +
+            '<input id="txnSearch" type="search" placeholder="Day, merchant, category or source…" autocomplete="off">' +
           '</label>' +
           '<label class="field" style="flex:1 1 140px"><span>Direction</span>' +
             '<select id="txnDirection">' +
               '<option value="">All directions</option>' +
-              '<option value="expense">Expense</option>' +
-              '<option value="refund">Refund</option>' +
-              '<option value="card funding">Card funding</option>' +
+              '<option value="expense">Debit</option>' +
+              '<option value="income">Refund</option>' +
+              '<option value="transfer">Funding</option>' +
             '</select>' +
           '</label>' +
           '<label class="field" style="flex:1 1 140px"><span>Broad category</span>' +
@@ -215,7 +203,7 @@
           '</label>' +
         '</div>' +
         '<div class="control-row" style="margin-top:12px;justify-content:space-between">' +
-          '<p class="surface-note" id="txnCount" style="margin:0;flex:1">' +
+          '<p class="surface-note" id="txnCount" role="status" style="margin:0;flex:1">' +
             esc(integer(daily.length)) + ' of ' + esc(integer(daily.length)) + ' days shown' +
           '</p>' +
           '<button class="button button-quiet" id="txnClear" type="button">Clear filters</button>' +
@@ -267,8 +255,8 @@
 
       '<article class="surface" id="txnIncomeSection">' +
         '<div class="panel-head">' +
-          '<div><p class="surface-label">Credits received</p><h2>Income by source</h2></div>' +
-          '<span class="panel-meta">' + esc(money(overview.total_income_cents)) + ' total</span>' +
+          '<div><p class="surface-label">Credits received</p><h2>Refunds by source</h2></div>' +
+          '<span class="panel-meta">' + esc(money(overview.total_income_cents)) + ' period total</span>' +
         '</div>' +
         '<div class="table-scroll">' +
           '<table class="data-table">' +
@@ -278,7 +266,7 @@
         '</div>' +
       '</article>' +
 
-      '<article class="surface" id="txnFundingSection">' +
+      '<article class="surface" id="txnFundingSection" hidden>' +
         '<div class="panel-head">' +
           '<div><p class="surface-label">Card top-ups</p><h2>Card funding</h2></div>' +
           '<span class="panel-meta">Transfers, not spending</span>' +
@@ -287,7 +275,7 @@
           '<div class="mini kpi">' +
             '<p class="surface-label">Total funded</p>' +
             '<p class="mini-number number-credit">' + esc(money(overview.funding_cents)) + '</p>' +
-            '<p class="surface-note">Card funding for ' + esc(ctx.monthLabel(ctx.month)) + '</p>' +
+            '<p class="surface-note">Card funding for ' + esc(scopeLabel) + '</p>' +
           '</div>' +
           '<div class="mini kpi">' +
             '<p class="surface-label">Funding entries</p>' +
@@ -323,6 +311,7 @@
     };
 
     var sourceDaily = monthDaily(ctx);
+    var broadCategories = rowsOf(ctx.monthData && ctx.monthData.broad_categories);
     var niches = rowsOf(ctx.monthData && ctx.monthData.niche_categories);
     var income = rowsOf(ctx.monthData && ctx.monthData.income_by_source);
     var freq = rowsOf(ctx.monthData && ctx.monthData.merchant_frequency).slice().sort(function (a, b) {
@@ -355,7 +344,7 @@
       dailyTable.innerHTML = dailyTableHtml(visible, ctx);
       pagination.innerHTML = paginationHtml(page, pages, ctx);
 
-      var catFiltered = filterCategories(niches, f);
+      var catFiltered = filterCategories(niches, broadCategories, f);
       categoryBody.innerHTML = categoryRowsHtml(catFiltered, ctx, expanded);
       if (categoryToggle) {
         var canExpand = catFiltered.length > CATEGORY_LIMIT;
@@ -371,20 +360,26 @@
         return matchName(row.merchant, f.q);
       }), 'money', 8);
 
-      incomeBody.innerHTML = incomeRowsHtml(income.filter(function (row) {
+      var incomeFiltered = income.filter(function (row) {
         return matchName(row.source, f.q);
-      }), ctx);
+      });
+      incomeBody.innerHTML = incomeRowsHtml(incomeFiltered, ctx);
 
-      var mode = f.direction;
-      sections.daily.hidden = mode === 'refund' || mode === 'card funding';
-      sections.category.hidden = mode === 'refund' || mode === 'card funding';
-      sections.merchant.hidden = mode !== '';
-      sections.income.hidden = mode === 'expense' || mode === 'card funding';
-      sections.funding.hidden = mode !== 'card funding';
+      var showDebits = !f.direction || f.direction === 'expense';
+      sections.daily.hidden = !showDebits;
+      sections.category.hidden = !showDebits;
+      sections.merchant.hidden = !showDebits;
+      sections.income.hidden = f.direction === 'expense' || f.direction === 'transfer';
+      sections.funding.hidden = f.direction !== 'transfer';
 
-      countNode.textContent = ctx.integer(dailyFiltered.length) + ' of ' + ctx.integer(sourceDaily.length) +
-        ' days · ' + ctx.integer(catFiltered.length) + ' of ' + ctx.integer(niches.length) +
-        ' categories shown';
+      if (showDebits) {
+        countNode.textContent = ctx.integer(dailyFiltered.length) + ' of ' + ctx.integer(sourceDaily.length) +
+          ' days · ' + ctx.integer(catFiltered.length) + (catFiltered.length === 1 ? ' category shown' : ' categories shown');
+      } else if (f.direction === 'income') {
+        countNode.textContent = ctx.integer(incomeFiltered.length) + ' of ' + ctx.integer(income.length) + ' refund sources shown';
+      } else {
+        countNode.textContent = 'Funding totals for ' + ctx.monthLabel(ctx.month);
+      }
     }
 
     broad.addEventListener('change', function () {

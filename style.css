@@ -76,8 +76,10 @@ button, a, input, select { touch-action: manipulation; }
 .brand-mark img { width: 100%; height: 100%; display: block; }
 .brand-title { font-size: 17px; font-weight: 780; letter-spacing: -.03em; line-height: 1.1; }
 .brand-note { font-size: 10px; color: var(--ink-faint); }
-.header-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.month-select { flex: 1; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); font-weight: 680; font-size: 13px; }
+.header-row { margin-top: 8px; }
+.month-field { display: grid; gap: 4px; }
+.month-field-label { font-weight: 700; font-size: 12px; }
+.month-select { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); font-weight: 680; font-size: 16px; }
 
 /* Main */
 #appMain { padding: 12px 12px 20px; max-width: 1040px; margin: 0 auto; }
@@ -123,13 +125,18 @@ button, a, input, select { touch-action: manipulation; }
 }
 .mini-grid, .analytics-kpis, .stat-grid, .card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .mini, .kpi, .stat-cell { padding: 11px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); min-width: 0; }
+.overview-grid > .surface, .overview-grid > .mini-grid > .surface { margin-bottom: 0; }
+.overview-grid .leader-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .leader-block { padding: 11px 12px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--brick) 5%, transparent); }
 .leader-label { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-faint); margin-bottom: 5px; }
 .leader-value { font-size: 17px; font-weight: 730; letter-spacing: -.03em; overflow-wrap: anywhere; }
 
 /* Charts: tall 4:3 on phone, legible labels, touch crosshair */
 .chart-line { width: 100%; min-height: 240px; aspect-ratio: 4 / 3; }
-.chart-line svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.chart-line svg { display: block; width: 100%; height: auto; overflow: visible; }
+.budget-chart-scroll { overflow-x: auto; max-width: 100%; }
+.xh-plot { touch-action: pan-y; }
+@media (prefers-reduced-motion: reduce) { .page.is-active { animation: none; } }
 .chart-line .axis { stroke: var(--line); stroke-width: 1; }
 .chart-line .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 5; }
 .chart-line .label { fill: var(--ink-faint); font-size: 12px; font-family: var(--font); }

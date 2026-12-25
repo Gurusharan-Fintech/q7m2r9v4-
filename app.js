@@ -7,7 +7,8 @@
   var PAGES = ['overview', 'analytics', 'budgets', 'transactions'];
   var snapshot = null;
   var currentPage = 'overview';
-  var currentMonth = null;
+  var currentMonth = 'all';
+  var pageVisit = 0;
   var wholeFormat = new Intl.NumberFormat('en-US');
 
   function esc(value) {
@@ -30,9 +31,10 @@
     return (Number(value || 0)).toFixed(1) + '%';
   }
   function monthLabel(month) {
+    if (month === 'all') return 'All Months';
     if (!month) return '';
     var parts = String(month).split('-');
-    var names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     return (names[Number(parts[1]) - 1] || parts[1]) + ' ' + parts[0];
   }
   function formatDay(day) {
@@ -114,14 +116,17 @@
   function dailyChart(node, metaNode, dailyRows, monthKey) {
     if (!node) return;
     var rows = (dailyRows || []).filter(function (r) {
-      return monthKey ? String(r.day).slice(0, 7) === monthKey : true;
+      return !monthKey || monthKey === 'all' || String(r.month || r.day).slice(0, 7) === monthKey;
     });
     if (metaNode) metaNode.textContent = '';
     if (!rows.length) { node.innerHTML = empty('No spending recorded.'); return; }
     var totals = {}, counts = {};
-    rows.forEach(function (r) { totals[r.day] = r.spent_cents || 0; counts[r.day] = r.count || 0; });
+    rows.forEach(function (r) {
+      totals[r.day] = (totals[r.day] || 0) + Number(r.spent_cents || 0);
+      counts[r.day] = (counts[r.day] || 0) + Number(r.count || 0);
+    });
     var dates = Object.keys(totals).sort();
-    var start = new Date(Date.parse(monthKey ? monthKey + '-01' : dates[0].slice(0, 7) + '-01'));
+    var start = new Date(Date.parse(dates[0].slice(0, 7) + '-01'));
     var end = new Date(Date.parse(dates[dates.length - 1]));
     var days = [];
     for (var t = start; t <= end; t = new Date(t.getTime() + 86400000)) {
@@ -135,7 +140,7 @@
     var peak = dates.reduce(function (a, b) { return totals[b] > totals[a] ? b : a; });
     var low = dates.reduce(function (a, b) { return totals[b] < totals[a] ? b : a; });
     if (metaNode) metaNode.textContent = 'Peak ' + formatDay(peak) + ': ' + money(totals[peak]) +
-      ' · Lowest ' + formatDay(low) + ': ' + money(totals[low]);
+      ' · Lowest spending day ' + formatDay(low) + ': ' + money(totals[low]);
     var every = Math.max(5, Math.ceil(days.length / 5));
     node.innerHTML = '<div class="xh-readout" aria-live="polite"></div>' +
       '<svg class="xh-plot" viewBox="0 0 ' + W + ' ' + H + '" tabindex="0" role="img" aria-label="Daily spending trend">' +
@@ -224,7 +229,8 @@
   function budgetChart(node, rows, selectedMonth) {
     if (!node) return;
     if (!rows || !rows.length) { node.innerHTML = empty('No budget history yet.'); return; }
-    var width = 420, height = 300, padLeft = 46, padRight = 10, padTop = 44, padBottom = 44;
+    var width = Math.max(420, 56 + rows.length * 56), height = 300;
+    var padLeft = 46, padRight = 10, padTop = 44, padBottom = 44;
     var plotW = width - padLeft - padRight, plotH = height - padTop - padBottom;
     var max = Math.max(1, Math.max.apply(null, rows.map(function (r) {
       return Math.max(r.budget_cents || 0, r.spent_cents || 0);
@@ -242,19 +248,21 @@
       var sh = Math.max(0, (row.spent_cents || 0) / max * plotH);
       var bx = center - barW - 2, sx = center + 2;
       var over = (row.budget_cents || 0) > 0 && (row.spent_cents || 0) > (row.budget_cents || 0);
-      return '<rect class="bar bar-income" x="' + bx + '" y="' + (padTop + plotH - bh) +
-        '" width="' + barW + '" height="' + bh + '" rx="3"><title>Budget ' + esc(money(row.budget_cents)) + '</title></rect>' +
+      return (row.budget_cents == null ? '' : '<rect class="bar bar-income" x="' + bx + '" y="' + (padTop + plotH - bh) +
+        '" width="' + barW + '" height="' + bh + '" rx="3"><title>Budget ' + esc(money(row.budget_cents)) + '</title></rect>') +
         '<rect class="bar ' + (over ? 'bar-over' : 'bar-spend') + '" x="' + sx + '" y="' + (padTop + plotH - sh) +
         '" width="' + barW + '" height="' + sh + '" rx="3"><title>Spent ' + esc(money(row.spent_cents)) + '</title></rect>' +
         '<text class="label" x="' + center + '" y="' + (height - 18) + '" text-anchor="middle"' +
         (row.month === selectedMonth ? ' font-weight="800" fill="#28150F"' : '') + '>' +
-        esc(monthLabel(row.month).split(' ')[0]) + '</text>';
+        esc(monthLabel(row.month).slice(0, 3) + ' ' + row.month.slice(2, 4)) + '</text>';
     }).join('');
-    node.innerHTML = '<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Budget versus actual by month">' +
+    node.innerHTML = '<div class="budget-chart-scroll" role="region" aria-label="Monthly budget chart" tabindex="0">' +
+      '<svg' + (width > 420 ? ' style="min-width:' + Math.round(width * 0.77) + 'px"' : '') +
+      ' viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Budget versus actual by month">' +
       '<rect class="bar-income" x="' + padLeft + '" y="10" width="10" height="10"></rect>' +
       '<text class="label" x="' + (padLeft + 15) + '" y="19">Budget</text>' +
       '<rect class="bar-spend" x="' + (padLeft + 95) + '" y="10" width="10" height="10"></rect>' +
-      '<text class="label" x="' + (padLeft + 110) + '" y="19">Spent</text>' + grid + bars + '</svg>';
+      '<text class="label" x="' + (padLeft + 110) + '" y="19">Spent</text>' + grid + bars + '</svg></div>';
   }
 
   function budgetProgressChart(node, budget, spent, name) {
@@ -269,11 +277,82 @@
   }
 
   function monthOf(month) {
-    var s = snapshot;
-    return (s && s.monthly && s.monthly[month]) || {
+    return (snapshot.monthly || {})[month] || {
       overview: {}, broad_categories: [], niche_categories: [], merchant_frequency: [],
       merchant_spend: [], income_by_source: [], top_broad_category: null, top_niche_category: null
     };
+  }
+
+  function statementMonths() {
+    return [...new Set(snapshot.months || [])].filter(function (month) {
+      var ov = monthOf(month).overview || {};
+      return Number(ov.record_count ?? (Number(ov.transaction_count || 0) + Number(ov.transfer_count || 0))) > 0;
+    }).sort();
+  }
+
+  function allMonthsData(months) {
+    var parts = months.map(monthOf);
+    var ov = {};
+    var additive = ['total_budget_cents', 'allocated_budget_cents', 'unallocated_budget_cents',
+      'total_spent_cents', 'total_income_cents', 'funding_cents', 'transaction_count',
+      'expense_transaction_count', 'income_transaction_count', 'review_count', 'transfer_count'];
+    ov.record_count = parts.reduce(function (sum, p) {
+      var item = p.overview || {};
+      return sum + Number(item.record_count ?? (Number(item.transaction_count || 0) + Number(item.transfer_count || 0)));
+    }, 0);
+    additive.forEach(function (field) {
+      ov[field] = parts.reduce(function (sum, p) { return sum + Number((p.overview || {})[field] || 0); }, 0);
+    });
+    ov.remaining_budget_cents = ov.total_budget_cents - ov.total_spent_cents;
+    ov.net_cash_flow_cents = ov.total_income_cents - ov.total_spent_cents;
+    ov.budget_utilisation_pct = ov.total_budget_cents ? ov.total_spent_cents / ov.total_budget_cents * 100 : 0;
+    var days = months.reduce(function (sum, month) {
+      return sum + new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+    }, 0);
+    ov.average_daily_expenditure_cents = days ? Math.round(ov.total_spent_cents / days) : 0;
+    ov.average_transaction_value_cents = ov.transaction_count ? Math.round((ov.total_spent_cents + ov.total_income_cents) / ov.transaction_count) : 0;
+    ov.highest_expense_cents = parts.reduce(function (high, p) { return Math.max(high, Number(p.overview.highest_expense_cents || 0)); }, 0);
+    var lows = parts.filter(function (p) { return Number(p.overview.expense_transaction_count) > 0; })
+      .map(function (p) { return Number(p.overview.lowest_expense_cents || 0); });
+    ov.lowest_expense_cents = lows.length ? Math.min.apply(null, lows) : 0;
+
+    function group(section, nameKey, amountKey) {
+      var merged = new Map();
+      parts.forEach(function (p) {
+        (p[section] || []).forEach(function (row) {
+          var key = JSON.stringify([row.broad || '', row[nameKey]]);
+          var item = merged.get(key);
+          if (!item) {
+            item = { transaction_count: 0, budget_cents: 0 };
+            item.broad = row.broad;
+            item[nameKey] = row[nameKey];
+            item[amountKey] = 0;
+            merged.set(key, item);
+          }
+          item[amountKey] += Number(row[amountKey] || 0);
+          item.budget_cents += Number(row.budget_cents || 0);
+          item.transaction_count += Number(row.transaction_count || 0);
+        });
+      });
+      return [...merged.values()].map(function (row) {
+        var amount = row[amountKey];
+        row.average_cents = row.transaction_count ? Math.round(amount / row.transaction_count) : 0;
+        row.pct_of_spending = ov.total_spent_cents ? amount / ov.total_spent_cents * 100 : 0;
+        row.remaining_cents = row.budget_cents - amount;
+        row.utilisation_pct = row.budget_cents ? amount / row.budget_cents * 100 : 0;
+        return row;
+      }).sort(function (a, b) { return b[amountKey] - a[amountKey] || b.transaction_count - a.transaction_count; });
+    }
+
+    var broad = group('broad_categories', 'name', 'actual_cents');
+    var niche = group('niche_categories', 'name', 'total_cents');
+    var merchants = group('merchant_spend', 'merchant', 'total_cents');
+    return { overview: ov, broad_categories: broad, niche_categories: niche,
+      merchant_spend: merchants, merchant_frequency: merchants.slice().sort(function (a, b) {
+        return b.transaction_count - a.transaction_count || b.total_cents - a.total_cents;
+      }), income_by_source: group('income_by_source', 'source', 'total_cents'),
+      top_broad_category: broad.length && broad[0].actual_cents > 0 ? broad[0].name : null,
+      top_niche_category: niche.length && niche[0].total_cents > 0 ? niche[0].name : null };
   }
 
   var ctx = {
@@ -286,8 +365,7 @@
     setPage: function (page) { navigate(page); },
     setMonth: function (month) {
       currentMonth = month;
-      var sel = document.getElementById('monthSelect');
-      if (sel) sel.value = month;
+      populateMonths();
       render();
     }
   };
@@ -298,6 +376,9 @@
   function navigate(page) {
     if (PAGES.indexOf(page) < 0) page = 'overview';
     currentPage = page;
+    pageVisit += 1;
+    currentMonth = 'all';
+    populateMonths();
     document.querySelectorAll('.page').forEach(function (el) {
       var active = el.id === 'page-' + page;
       el.hidden = !active;
@@ -317,12 +398,21 @@
     var fn = window.FinaPages[currentPage];
     var root = document.getElementById('page-' + currentPage);
     if (!fn || !root) return;
+    var months = statementMonths();
+    var daily = snapshot.daily || [];
+    if (currentPage === 'overview' && currentMonth === 'all') {
+      var chartMonths = new Set(months.slice(-3));
+      daily = daily.filter(function (row) {
+        return chartMonths.has(String(row.month || row.day).slice(0, 7));
+      });
+    }
     var local = Object.assign({}, ctx, {
-      monthData: monthOf(currentMonth),
-      trend: snapshot.trend || [],
-      daily: snapshot.daily || [],
+      monthData: currentMonth === 'all' ? allMonthsData(months) : monthOf(currentMonth),
+      trend: (snapshot.trend || []).filter(function (row) { return months.includes(row.month); }),
+      daily: daily,
       budgetPlan: snapshot.budget_plan || {},
-      months: snapshot.months || []
+      months: months,
+      pageVisit: pageVisit
     });
     try {
       root.innerHTML = fn(local);
@@ -335,10 +425,21 @@
   function populateMonths() {
     var sel = document.getElementById('monthSelect');
     if (!sel) return;
-    sel.innerHTML = (snapshot.months || []).slice().reverse().map(function (m) {
+    var months = statementMonths();
+    if (currentPage === 'budgets') {
+      months = [...new Set(months.concat(Object.keys((snapshot.budget_plan || {}).months || {})))].sort();
+    }
+    sel.innerHTML = '<option value="all">All Months</option>' + months.reverse().map(function (m) {
       return '<option value="' + esc(m) + '">' + esc(monthLabel(m)) + '</option>';
     }).join('');
-    if (currentMonth) sel.value = currentMonth;
+    sel.value = currentMonth;
+    updateMonthHelp();
+  }
+
+  function updateMonthHelp() {
+    document.getElementById('monthHelp').textContent = currentMonth === 'all'
+      ? 'Showing All Months. Choose a month to narrow this page.'
+      : 'Showing ' + monthLabel(currentMonth) + '. Choose All Months to see the full history.';
   }
 
   function unlock(phrase) {
@@ -355,8 +456,8 @@
     }
     decrypt(payload, phrase).then(function (data) {
       snapshot = data;
-      currentMonth = (snapshot.months || []).slice(-1)[0] || null;
-      populateMonths();
+      document.getElementById('passphrase').value = '';
+      msg.textContent = '';
       document.getElementById('unlockScreen').hidden = true;
       document.getElementById('appShell').hidden = false;
       navigate('overview');
@@ -386,8 +487,7 @@
       unlock(document.getElementById('passphrase').value);
     });
     document.getElementById('monthSelect').addEventListener('change', function (event) {
-      currentMonth = event.target.value;
-      render();
+      ctx.setMonth(event.target.value);
     });
     document.querySelectorAll('[data-nav]').forEach(function (btn) {
       btn.addEventListener('click', function () { navigate(btn.getAttribute('data-nav')); });

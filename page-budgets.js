@@ -2,362 +2,204 @@
 (function () {
   'use strict';
 
-  function asNumber(value) {
-    var n = Number(value);
-    return isFinite(n) ? n : 0;
+  function budgetTotal(value) {
+    var total = Number(value);
+    return total > 0 ? total : null;
   }
 
-  function entryTotal(entry) {
-    return entry && asNumber(entry.total) > 0 ? asNumber(entry.total) : 0;
-  }
-
-  function hasContent(entry) {
-    if (!entry || typeof entry !== 'object') return false;
-    return asNumber(entry.total) > 0 || Boolean(entry.enabled) ||
-      Boolean(entry.categories && Object.keys(entry.categories).length);
-  }
-
-  function planOf(ctx) {
+  function budgetData(ctx) {
     var plan = ctx.budgetPlan || {};
+    var overrides = plan.months || {};
+    var monthly = new Map((ctx.trend || []).map(function (row) {
+      return [row.month, row];
+    }));
+    var statementMonths = Array.from(monthly.keys()).sort();
+    var months = Array.from(new Set(statementMonths.concat(Object.keys(overrides)))).sort();
+    var current = ctx.monthData && ctx.monthData.overview;
+
+    function forMonth(month) {
+      var row = monthly.get(month);
+      var overview = month === ctx.month ? current : null;
+      var override = overrides[month];
+      var entry = override || plan.default;
+      var budget = budgetTotal(entry ? entry.total : row ? row.budget_cents : overview && overview.total_budget_cents);
+      var spent = row && overview && overview.total_spent_cents != null ? overview.total_spent_cents : row && row.spent_cents;
+      return {
+        month: month,
+        budget_cents: budget,
+        spent_cents: spent == null ? null : Number(spent),
+        source: budget === null ? '' : override ? 'Own budget' : plan.default ? 'Constant' : 'Statement',
+        entry: entry
+      };
+    }
+
     return {
-      default: plan.default && typeof plan.default === 'object' ? plan.default : null,
-      months: plan.months && typeof plan.months === 'object' ? plan.months : {}
+      defaultPlan: plan.default,
+      statementRows: statementMonths.map(forMonth),
+      monthRows: months.map(forMonth),
+      selected: forMonth(ctx.month)
     };
   }
 
-  function trendMap(ctx) {
-    var map = {};
-    (ctx.trend || []).forEach(function (row) {
-      if (row && row.month) map[row.month] = row;
-    });
-    return map;
+  function varianceClass(left) {
+    return left < 0 ? 'number-debit' : left > 0 ? 'number-credit' : '';
   }
 
-  /* Effective budget total: month override, then default plan, then statement budget. */
-  function effectiveBudget(ctx, month, plan, trend) {
-    var override = plan.months[month];
-    var base = override || plan.default;
-    var total = entryTotal(base);
-    if (total > 0) {
-      return { total: total, source: override ? 'Own budget' : 'Constant', entry: base, override: Boolean(override) };
-    }
-    var row = trend[month];
-    if (row && asNumber(row.budget_cents) > 0) {
-      return { total: asNumber(row.budget_cents), source: 'Statement', entry: null, override: false };
-    }
-    return { total: 0, source: '', entry: null, override: false };
+  function summaryCard(ctx, name, budget, spent, note) {
+    var left = budget === null || spent === null ? null : budget - spent;
+    var figures = [
+      ['Budget', budget === null ? 'Not set' : ctx.money(budget), ''],
+      ['Spent', spent === null ? 'No statement' : ctx.money(spent), ''],
+      [left === null ? 'Difference' : left < 0 ? 'Deficit' : left > 0 ? 'Surplus' : 'On budget',
+        left === null ? '—' : ctx.signedMoney(left), varianceClass(left)]
+    ];
+    return '<article class="surface" id="budgetSummary">' +
+      '<div class="panel-head"><h2>Budget position · ' + ctx.esc(name) + '</h2></div>' +
+      '<div class="mini-grid">' + figures.map(function (figure) {
+        return '<div class="mini"><p class="surface-label" style="margin:0 0 6px">' + figure[0] + '</p>' +
+          '<p class="mini-number number ' + figure[2] + '">' + ctx.esc(figure[1]) + '</p></div>';
+      }).join('') + '</div>' +
+      (note ? '<p class="surface-note" style="margin:8px 0 0">' + ctx.esc(note) + '</p>' : '') + '</article>';
   }
 
-  function spentFor(ctx, month, trend) {
-    if (ctx.month === month && ctx.monthData && ctx.monthData.overview) {
-      return asNumber(ctx.monthData.overview.total_spent_cents);
-    }
-    return trend[month] ? asNumber(trend[month].spent_cents) : 0;
+  function planCard(ctx, title, note, entry, budget) {
+    var categories = entry && entry.enabled ? entry.categories || {} : {};
+    var names = Object.keys(categories).filter(function (name) { return categories[name] != null; });
+    names.sort(function (a, b) { return categories[b] - categories[a]; });
+    return '<article class="surface">' +
+      '<div class="panel-head"><h2>' + ctx.esc(title) + '</h2><span class="panel-meta">Read-only</span></div>' +
+      '<p class="mini-number number">' + (budget === null ? 'Not set' : ctx.esc(ctx.money(budget))) + '</p>' +
+      '<p class="surface-note" style="margin:6px 0 0">' + ctx.esc(note) + '</p>' +
+      (names.length ? '<div class="subhead">Category budgets</div><div class="control-row">' + names.map(function (name) {
+        return '<span class="tag">' + ctx.esc(name) + ' · ' + ctx.esc(ctx.money(categories[name])) + '</span>';
+      }).join('') + '</div>' : '') + '</article>';
   }
 
-  function shortMoney(ctx, cents) {
-    return ctx.money(cents).replace(/^HKD\s*/, '');
-  }
-
-  function monthOptions(ctx, months) {
-    return months.map(function (m) {
-      return '<option value="' + ctx.esc(m) + '">' + ctx.esc(ctx.monthLabel(m)) + '</option>';
+  function historyCard(ctx, rows) {
+    var options = rows.map(function (row) {
+      return '<option value="' + ctx.esc(row.month) + '">' + ctx.esc(ctx.monthLabel(row.month)) + '</option>';
     }).join('');
+    return '<article class="surface" id="budgetHistory">' +
+      '<div class="panel-head"><h2>Budget versus actual by month</h2><span class="panel-meta">Amounts in HKD</span></div>' +
+      (rows.length ? '<div class="control-row" style="align-items:end">' +
+        '<label class="field" style="flex:1 1 95px">From<select id="budgetFrom">' + options + '</select></label>' +
+        '<label class="field" style="flex:1 1 95px">To<select id="budgetTo">' + options + '</select></label>' +
+        '<button class="button button-quiet" type="button" id="budgetRangeReset">Last 3 months</button></div>' +
+        '<div class="chart-line" id="budgetTrend"></div>' +
+        '<div class="chart-legend"><span><i style="background:var(--debit)"></i>Spent over budget</span></div>' :
+        ctx.empty('No completed statements yet.')) + '</article>';
   }
 
-  /* Compact hero: four small .mini tiles (2 per row) instead of tall stacked cards. */
-  function heroCard(ctx, label, budget, spent, source, months) {
-    var esc = ctx.esc, money = ctx.money, percent = ctx.percent;
-    var idx = months.indexOf(ctx.month);
-    var prev = idx > 0 ? months[idx - 1] : null;
-    var next = idx >= 0 && idx < months.length - 1 ? months[idx + 1] : null;
-    var nav = '';
-    if (prev) {
-      nav += '<button type="button" class="button button-quiet" data-goto-month="' + esc(prev) + '">' +
-        '&#8249; ' + esc(ctx.monthLabel(prev)) + '</button>';
-    }
-    if (next) {
-      nav += '<button type="button" class="button button-quiet" data-goto-month="' + esc(next) + '">' +
-        esc(ctx.monthLabel(next)) + ' &#8250;</button>';
-    }
-
-    var tagStyle = 'color:var(--bone);border-color:color-mix(in srgb, var(--bone) 45%, transparent)';
-    var status, note, remaining = budget - spent, ratio = 0;
-    if (budget <= 0) {
-      status = 'No budget set';
-      note = 'No budget is set for ' + esc(label) + '. Actual spending is reported below; no budget has been assumed.';
-    } else {
-      ratio = spent / budget * 100;
-      if (remaining < 0) {
-        status = 'Over budget';
-        tagStyle = 'color:#FFB3B8;border-color:#FFB3B8';
-        note = esc(money(Math.abs(remaining))) + ' over the ' + esc(money(budget)) + ' budget for ' + esc(label) + '.';
-      } else if (remaining === 0) {
-        status = 'On budget';
-        tagStyle = 'color:var(--blue);border-color:var(--blue)';
-        note = 'Spending matches the ' + esc(money(budget)) + ' budget for ' + esc(label) + ' exactly.';
-      } else {
-        status = 'Under budget';
-        tagStyle = 'color:var(--blue);border-color:var(--blue)';
-        note = esc(money(remaining)) + ' left of the ' + esc(money(budget)) + ' budget for ' + esc(label) + '.';
-      }
-    }
-    var over = budget > 0 && spent > budget;
-    var shown = Math.max(0, Math.min(100, ratio));
-    var tileStyle = 'background:var(--surface);color:var(--brick)';
-    var labelStyle = 'color:var(--ink-faint)';
-    var utilBar = budget > 0
-      ? '<progress class="bar-track ' + (over ? 'over' : 'accent') + '" max="100" value="' +
-        esc(shown) + '" aria-label="Budget utilisation"></progress>'
-      : '';
-
-    return '<article class="surface surface-dark">' +
-      '<div class="panel-head" style="margin-bottom:4px">' +
-        '<div><p class="surface-label" style="margin-bottom:6px">Budget position · ' + esc(label) + '</p>' +
-          '<span class="tag" style="' + tagStyle + '">' + esc(status) + '</span></div>' +
-        (source ? '<span class="surface-note" style="color:color-mix(in srgb, var(--bone) 72%, transparent)">' +
-          esc(source) + ' budget</span>' : '') +
-      '</div>' +
-      '<p class="hero-foot" style="margin:0 0 10px">' + note + '</p>' +
-      '<div class="mini-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">' +
-        '<div class="mini" style="' + tileStyle + '">' +
-          '<p class="surface-label" style="' + labelStyle + '">Budget</p>' +
-          '<p class="mini-number number">' + (budget > 0 ? esc(money(budget)) : 'Not set') + '</p></div>' +
-        '<div class="mini" style="' + tileStyle + '">' +
-          '<p class="surface-label" style="' + labelStyle + '">Actual spent</p>' +
-          '<p class="mini-number number">' + esc(money(spent)) + '</p></div>' +
-        '<div class="mini" style="' + tileStyle + '">' +
-          '<p class="surface-label" style="' + labelStyle + '">' + (over ? 'Over budget' : 'Remaining') + '</p>' +
-          '<p class="mini-number number ' + (remaining < 0 ? 'number-debit' : '') + '">' +
-            (budget > 0 ? esc(ctx.signedMoney(remaining)) : 'Not set') + '</p></div>' +
-        '<div class="mini" style="' + tileStyle + '">' +
-          '<p class="surface-label" style="' + labelStyle + '">Utilisation</p>' +
-          '<p class="mini-number number ' + (over ? 'number-debit' : '') + '">' +
-            (budget > 0 ? esc(percent(ratio)) : '—') + '</p>' + utilBar + '</div>' +
-      '</div>' +
-      (nav ? '<div class="control-row" style="margin-top:10px">' + nav + '</div>' : '') +
-    '</article>';
+  function allMonthsTable(ctx, rows) {
+    var html = rows.map(function (row) {
+      var budget = row.budget_cents, spent = row.spent_cents;
+      var left = budget === null || spent === null ? null : budget - spent;
+      var label = ctx.esc(ctx.monthLabel(row.month));
+      return '<tr><th scope="row" style="position:static;text-transform:none;letter-spacing:normal;font-size:inherit;white-space:nowrap">' +
+        '<button type="button" class="button button-quiet" style="padding:4px 8px" data-goto-month="' + ctx.esc(row.month) + '">' + label + '</button></th>' +
+        '<td class="num">' + (budget === null ? 'Not set' : ctx.esc(ctx.money(budget))) + '</td>' +
+        '<td class="num">' + (spent === null ? 'No statement' : ctx.esc(ctx.money(spent))) + '</td>' +
+        '<td class="num ' + varianceClass(left) + '">' + (left === null ? '—' : ctx.esc(ctx.signedMoney(left))) + '</td>' +
+        '<td>' + ctx.esc(row.source || '—') + '</td></tr>';
+    }).join('');
+    return '<article class="surface" id="budgetPosition">' +
+      '<div class="panel-head"><h2 id="budgetPositionTitle">All months</h2></div>' +
+      (html ? '<div class="table-scroll" role="region" aria-labelledby="budgetPositionTitle" tabindex="0"><table class="data-table">' +
+        '<thead><tr><th scope="col">Month</th><th scope="col" class="num">Budget</th><th scope="col" class="num">Spent</th>' +
+        '<th scope="col" class="num">Left</th><th scope="col">Source</th></tr></thead><tbody>' + html + '</tbody></table></div>' :
+        ctx.empty('No monthly budget or spending recorded.')) + '</article>';
   }
 
-  function planCard(ctx, title, entry, scopeTag) {
-    var esc = ctx.esc, money = ctx.money;
-    var total = entryTotal(entry);
-    var enabled = entry.enabled !== false;
-    var cats = Object.keys(entry.categories || {})
-      .filter(function (name) { return entry.categories[name] != null && asNumber(entry.categories[name]) > 0; })
-      .sort(function (a, b) { return asNumber(entry.categories[b]) - asNumber(entry.categories[a]); });
-    var catMarkup = cats.length
-      ? '<div class="control-row" style="margin-top:10px">' + cats.map(function (name) {
-          return '<span class="tag">' + esc(name) + ' · ' + esc(money(entry.categories[name])) + '</span>';
-        }).join('') + '</div>'
-      : '<p class="surface-note" style="margin-top:8px">No category allocations</p>';
-    return '<div class="kpi" style="margin-bottom:10px">' +
-      '<div class="panel-head" style="margin-bottom:6px;align-items:center">' +
-        '<h3 style="margin:0;font-size:14px">' + esc(title) + '</h3>' +
-        '<span class="control-row" style="gap:6px">' +
-          '<span class="tag ' + (enabled ? 'tag-credit' : 'tag-flat') + '">' + (enabled ? 'Enabled' : 'Disabled') + '</span>' +
-          (scopeTag ? '<span class="tag tag-flat">' + esc(scopeTag) + '</span>' : '') +
-        '</span>' +
-      '</div>' +
-      '<p class="mini-number number" style="margin:4px 0">' + (total > 0 ? esc(money(total)) : 'Not set') + '</p>' +
-      (entry && entry.enabled === false && total > 0
-        ? '<p class="surface-note">Category allocations are disabled; the total still applies.</p>' : '') +
-      catMarkup +
-    '</div>';
+  function progressCard(ctx, name, budget, spent) {
+    var title = '<div class="panel-head"><h2>' + ctx.esc(name) + ' budget progress</h2></div>';
+    if (budget === null || spent === null) {
+      return '<article class="surface" id="budgetProgress">' + title + ctx.empty(budget === null
+        ? 'No budget is set for ' + name + '.' : 'No statement spending recorded for ' + name + '.') + '</article>';
+    }
+    var ratio = Math.max(0, spent / budget);
+    var used = ctx.integer(ratio * 100) + '%';
+    var left = budget - spent;
+    var label = left < 0 ? 'Over' : 'Left';
+    var amount = ctx.money(Math.abs(left));
+    var color = left < 0 ? 'var(--debit)' : 'var(--blue)';
+    return '<article class="surface" id="budgetProgress">' + title +
+      '<div id="budgetProgressChart" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:12px">' +
+        '<svg viewBox="0 0 152 152" style="display:block;width:100%;max-width:152px;justify-self:center" role="img" aria-label="' +
+        ctx.esc(used + ' of budget used') + '">' +
+          '<title>' + ctx.esc(used + ' of budget used, ' + amount + ' ' + label.toLowerCase()) + '</title>' +
+          '<circle cx="76" cy="76" r="64" fill="none" stroke="var(--line)" stroke-width="11"></circle>' +
+          '<circle cx="76" cy="76" r="64" fill="none" stroke="' + color + '" stroke-width="11" pathLength="100"' +
+            ' stroke-dasharray="' + Math.min(ratio, 1) * 100 + ' 100" transform="rotate(-90 76 76)"></circle>' +
+          '<text x="76" y="77" text-anchor="middle" fill="var(--brick)" font-size="25" font-weight="730">' + ctx.esc(used) + '</text>' +
+          '<text x="76" y="98" text-anchor="middle" fill="var(--ink-faint)" font-size="12">of budget used</text>' +
+        '</svg><div>' +
+          '<p class="surface-label" style="margin:0">Spent</p><p class="mini-number number">' + ctx.esc(ctx.money(spent)) + '</p>' +
+          '<p class="surface-label" style="margin:12px 0 0">' + label + '</p>' +
+          '<p class="mini-number number ' + varianceClass(left) + '">' + ctx.esc(amount) + '</p></div></div></article>';
   }
 
   window.FinaPages = window.FinaPages || {};
   window.FinaPageMount = window.FinaPageMount || {};
 
   window.FinaPages.budgets = function (ctx) {
-    var esc = ctx.esc, money = ctx.money, percent = ctx.percent;
-    var plan = planOf(ctx), trend = trendMap(ctx);
-    var month = ctx.month || '';
-    var label = ctx.monthLabel(month);
-    var months = (ctx.months || []).slice().sort();
-    var applied = effectiveBudget(ctx, month, plan, trend);
-    var budget = applied.total;
-    var spent = spentFor(ctx, month, trend);
-
-    var overrideMonths = Object.keys(plan.months).filter(function (m) {
-      return hasContent(plan.months[m]);
-    }).sort();
-    var rangeMonths = months.slice();
-    overrideMonths.forEach(function (m) {
-      if (rangeMonths.indexOf(m) < 0) rangeMonths.push(m);
-    });
-    rangeMonths.sort();
-    var options = monthOptions(ctx, rangeMonths);
-    var hasPlan = hasContent(plan.default) || overrideMonths.length > 0;
-
-    /* Category allocations: compact bar list plus compact scrollable table. */
-    var categories = (ctx.monthData && ctx.monthData.broad_categories) || [];
-    var barRows = categories.map(function (row) {
-      var b = asNumber(row.budget_cents);
-      var a = asNumber(row.actual_cents);
-      var left = row.remaining_cents != null ? asNumber(row.remaining_cents) : b - a;
-      var util = row.utilisation_pct != null ? asNumber(row.utilisation_pct) : (b > 0 ? a / b * 100 : 0);
-      var over = budget > 0 ? (b > 0 ? a > b : a > 0) : false;
-      var meta = budget > 0
-        ? (b > 0
-            ? 'Budget ' + money(b) + ' · Actual ' + money(a) + ' · ' +
-              (left < 0 ? money(Math.abs(left)) + ' over' : money(left) + ' left') + ' · ' + percent(util) + ' used'
-            : 'No category allocation · Actual ' + money(a))
-        : 'No budget set · Actual ' + money(a);
-      return { label: row.name, value: b > 0 ? b : a, over: over, meta: meta };
-    });
-    var categoryTable = categories.length
-      ? '<div class="table-scroll compact-table"><table class="data-table">' +
-          '<thead><tr><th>Category</th><th class="num">Budget</th><th class="num">Actual</th><th class="num">Left</th><th class="num">Used</th></tr></thead><tbody>' +
-          categories.map(function (row) {
-            var b = asNumber(row.budget_cents);
-            var a = asNumber(row.actual_cents);
-            var left = row.remaining_cents != null ? asNumber(row.remaining_cents) : b - a;
-            var util = row.utilisation_pct != null ? asNumber(row.utilisation_pct) : (b > 0 ? a / b * 100 : 0);
-            var over = budget > 0 && (b > 0 ? a > b : a > 0);
-            return '<tr><td>' + esc(row.name) + '</td>' +
-              '<td class="num">' + (budget > 0 && b > 0 ? esc(shortMoney(ctx, b)) : '—') + '</td>' +
-              '<td class="num">' + esc(shortMoney(ctx, a)) + '</td>' +
-              '<td class="num ' + (over ? 'number-debit' : '') + '">' +
-                (budget > 0 ? esc(ctx.signedMoney(left).replace(/^HKD\s*/, '')) : '—') + '</td>' +
-              '<td class="num ' + (over ? 'number-debit' : '') + '">' +
-                (budget > 0 && b > 0 ? esc(percent(util)) : '—') + '</td></tr>';
-          }).join('') +
-        '</tbody></table></div><p class="surface-note" style="margin-top:8px">Amounts in HKD. Red marks allocations above budget.</p>'
-      : ctx.empty('No category spending recorded for ' + label + '.');
-
-    var historyRows = '';
-    if (hasContent(plan.default)) {
-      historyRows += planCard(ctx, 'Default plan · every month', plan.default, 'Constant');
+    var data = budgetData(ctx);
+    var heading = '<div class="page-heading"><p class="eyebrow">Retrospective budget</p><h1>Budgets</h1>' +
+      '<p class="page-subtitle">Allocations against actual statement expenditure.</p></div>';
+    if (!ctx.month || ctx.month === 'all') {
+      var withSpending = data.statementRows.filter(function (row) { return row.spent_cents !== null; });
+      var budgeted = withSpending.filter(function (row) { return row.budget_cents !== null; });
+      var budget = budgeted.length ? budgeted.reduce(function (sum, row) { return sum + row.budget_cents; }, 0) : null;
+      var compared = budgeted.length ? budgeted : withSpending;
+      var spent = compared.length ? compared.reduce(function (sum, row) { return sum + row.spent_cents; }, 0) : null;
+      var note = budgeted.length && budgeted.length < withSpending.length ?
+        'The summary compares only months with a budget. The table includes all months.' : '';
+      return heading + summaryCard(ctx, 'All months', budget, spent, note) +
+        planCard(ctx, 'Constant monthly budget', data.defaultPlan && budgetTotal(data.defaultPlan.total) !== null ?
+          'Used by months without a budget of their own.' : 'No constant monthly budget is set.',
+          data.defaultPlan, budgetTotal(data.defaultPlan && data.defaultPlan.total)) +
+        historyCard(ctx, data.statementRows) + allMonthsTable(ctx, data.monthRows);
     }
-    overrideMonths.forEach(function (m) {
-      historyRows += '<div data-budget-month="' + esc(m) + '">' +
-        planCard(ctx, ctx.monthLabel(m) + ' · own budget', plan.months[m], 'Override') + '</div>';
-    });
 
-    return '' +
-      '<div class="page-heading">' +
-        '<p class="eyebrow">Plan versus actual</p>' +
-        '<h1>Budgets</h1>' +
-        '<p class="page-subtitle">Allocations against actual statement expenditure.</p>' +
-      '</div>' +
-
-      heroCard(ctx, label, budget, spent, applied.source, months) +
-
-      '<article class="surface">' +
-        '<div class="panel-head"><div><p class="surface-label">Monthly history</p>' +
-          '<h2>Budget versus actual by month</h2></div>' +
-          '<span class="panel-meta">Statement months</span></div>' +
-        '<div class="chart-line" id="budgetTrend"></div>' +
-        '<div class="chart-legend">' +
-          '<span><i style="background:var(--blue)"></i>Budget (HKD)</span>' +
-          '<span><i style="background:var(--brick)"></i>Spent (HKD)</span>' +
-          '<span><i style="background:var(--debit)"></i>Spent over budget</span>' +
-        '</div>' +
-      '</article>' +
-
-      '<article class="surface">' +
-        '<div class="panel-head"><div><p class="surface-label">Current month</p>' +
-          '<h2>Budget progress</h2></div>' +
-          '<span class="panel-meta">' + esc(label) + '</span></div>' +
-        '<div id="budgetProgressChart" role="group" aria-label="' + esc(label) + ' budget progress"></div>' +
-      '</article>' +
-
-      '<article class="surface">' +
-        '<div class="panel-head"><div><p class="surface-label">Allocations</p>' +
-          '<h2>Category allocations</h2></div>' +
-          '<span class="panel-meta">' + esc(label) + ' · budget vs actual</span></div>' +
-        ctx.barList(barRows, { empty: 'No category spending recorded for ' + label + '.' }) +
-        (categories.length ? '<div class="subhead">Allocation detail</div>' + categoryTable : '') +
-      '</article>' +
-
-      '<article class="surface">' +
-        '<div class="panel-head"><div><p class="surface-label">Saved plan</p>' +
-          '<h2>Budget history</h2></div>' +
-          '<span class="panel-meta">Effective plan · read-only</span></div>' +
-        '<div class="control-row" style="margin-bottom:12px">' +
-          '<label class="field" style="flex:1 1 130px">From' +
-            '<select id="budgetFrom">' + options + '</select></label>' +
-          '<label class="field" style="flex:1 1 130px">To' +
-            '<select id="budgetTo">' + options + '</select></label>' +
-        '</div>' +
-        '<div id="budgetHistorySummary" class="chart-legend" aria-live="polite"></div>' +
-        (hasPlan
-          ? historyRows
-          : ctx.empty('No budget plan set. The effective budget for each month is shown in the chart above.')) +
-      '</article>';
+    var selected = data.selected;
+    var name = ctx.monthLabel(ctx.month);
+    var note = selected.budget_cents === null ? 'No total budget is set for ' + name + '.' :
+      selected.source === 'Own budget' ? name + ' has its own budget.' :
+      selected.source === 'Constant' ? name + ' uses the constant monthly budget.' :
+      'Budget from the statement snapshot.';
+    return heading + summaryCard(ctx, name, selected.budget_cents, selected.spent_cents) +
+      planCard(ctx, 'Budget for ' + name, note, selected.entry, selected.budget_cents) +
+      progressCard(ctx, name, selected.budget_cents, selected.spent_cents);
   };
 
   window.FinaPageMount.budgets = function (root, ctx) {
-    if (!root) return;
-    var plan = planOf(ctx), trend = trendMap(ctx);
-
-    var trendEl = root.querySelector('#budgetTrend');
-    if (trendEl) ctx.budgetChart(trendEl, ctx.trend, ctx.month);
-
-    var period = effectiveBudget(ctx, ctx.month || '', plan, trend);
-    var spent = spentFor(ctx, ctx.month || '', trend);
-    var label = ctx.monthLabel(ctx.month);
-    var progressEl = root.querySelector('#budgetProgressChart');
-    if (progressEl) {
-      ctx.budgetProgressChart(progressEl, period.total > 0 ? period.total : null, spent, label);
-      if (period.total <= 0) {
-        progressEl.innerHTML = ctx.empty('No budget set for ' + label + ' to track progress here.');
-        progressEl.setAttribute('aria-label', label + ': no budget set');
-      }
-    }
-
-    root.querySelectorAll('[data-goto-month]').forEach(function (btn) {
-      btn.addEventListener('click', function () { ctx.setMonth(btn.getAttribute('data-goto-month')); });
+    root.querySelectorAll('[data-goto-month]').forEach(function (button) {
+      button.addEventListener('click', function () { ctx.setMonth(button.getAttribute('data-goto-month')); });
     });
+    var chart = root.querySelector('#budgetTrend');
+    if (!chart) return;
+    var rows = budgetData(ctx).statementRows;
+    var from = root.querySelector('#budgetFrom'), to = root.querySelector('#budgetTo');
+    var reset = root.querySelector('#budgetRangeReset');
+    var last = rows.length - 1, first = Math.max(0, last - 2);
 
-    var fromEl = root.querySelector('#budgetFrom');
-    var toEl = root.querySelector('#budgetTo');
-    var summaryEl = root.querySelector('#budgetHistorySummary');
-    if (!fromEl || !toEl) return;
-    if (!fromEl.value && fromEl.options.length) fromEl.value = fromEl.options[0].value;
-    if (!toEl.value && toEl.options.length) toEl.value = toEl.options[toEl.options.length - 1].value;
-
-    function updateRange() {
-      var from = fromEl.value, to = toEl.value;
-      if (from && to && from > to) {
-        var tmp = from;
-        from = to;
-        to = tmp;
-      }
-      root.querySelectorAll('[data-budget-month]').forEach(function (card) {
-        var m = card.getAttribute('data-budget-month');
-        card.hidden = Boolean(from && to && (m < from || m > to));
-      });
-      var rows = (ctx.trend || []).filter(function (r) {
-        return r && r.month && (!from || r.month >= from) && (!to || r.month <= to);
-      });
-      var budgetSum = 0, spentSum = 0, overCount = 0, budgeted = 0;
-      rows.forEach(function (r) {
-        var b = effectiveBudget(ctx, r.month, plan, trend).total;
-        var s = asNumber(r.spent_cents);
-        spentSum += s;
-        if (b > 0) {
-          budgetSum += b;
-          budgeted++;
-          if (s > b) overCount++;
-        }
-      });
-      var rangeText = from && to
-        ? (from === to ? ctx.monthLabel(from) : ctx.monthLabel(from) + ' – ' + ctx.monthLabel(to))
-        : 'Selected range';
-      if (summaryEl) {
-        summaryEl.innerHTML = '' +
-          '<span><strong>' + ctx.esc(rangeText) + '</strong></span>' +
-          '<span>' + ctx.esc(ctx.integer(rows.length)) + ' months</span>' +
-          '<span>Budget ' + ctx.esc(budgeted ? ctx.money(budgetSum) : 'Not set') + '</span>' +
-          '<span>Spent ' + ctx.esc(ctx.money(spentSum)) + '</span>' +
-          '<span>' + ctx.esc(ctx.integer(overCount)) + ' over budget</span>';
-      }
+    function renderRange() {
+      var start = Math.min(from.selectedIndex, to.selectedIndex);
+      var end = Math.max(from.selectedIndex, to.selectedIndex);
+      from.selectedIndex = start;
+      to.selectedIndex = end;
+      reset.disabled = start === first && end === last;
+      ctx.budgetChart(chart, rows.slice(start, end + 1));
     }
 
-    fromEl.addEventListener('change', updateRange);
-    toEl.addEventListener('change', updateRange);
-    updateRange();
+    function resetRange() {
+      from.selectedIndex = first;
+      to.selectedIndex = last;
+      renderRange();
+    }
+
+    from.addEventListener('change', renderRange);
+    to.addEventListener('change', renderRange);
+    reset.addEventListener('click', resetRange);
+    resetRange();
   };
 })();
