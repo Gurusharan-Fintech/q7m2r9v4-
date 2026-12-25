@@ -48,12 +48,7 @@
         '<article class="surface surface-dark metric-hero">' +
           '<p class="surface-label">Actual expenditure</p>' +
           '<p class="hero-number">' + esc(ctx.money(spent)) + '</p>' +
-          '<p class="surface-note">' + esc(ctx.integer(ov.expense_transaction_count)) +
-            ' debit transactions across completed statements</p>' +
-          '<p class="surface-note">Refunds received: ' + esc(ctx.money(ov.total_income_cents)) + '</p>' +
-          '<progress class="hero-rule" max="100" value="' + (topBroad ? Math.round(topBroad.pct_of_spending || 0) : 0) +
-            '" aria-label="Top category share of spending"></progress>' +
-          '<p class="hero-foot">Highest category: ' + (topBroad ? esc(topBroad.name) : 'not classified yet') + '</p>' +
+          '<p class="surface-note">' + (all ? 'for all months' : 'for selected month') + '</p>' +
         '</article>' +
 
         '<div class="mini-grid">' +
