@@ -418,6 +418,7 @@
       root.innerHTML = fn(local);
       if (window.FinaPageMount[currentPage]) window.FinaPageMount[currentPage](root, local);
       if (currentPage === 'transactions') rowList(root);
+      compact(root);
     } catch (err) {
       root.innerHTML = empty('Could not render this page.');
     }
@@ -453,6 +454,14 @@
         monthRail(sel);
       });
     }
+    var head = document.getElementById('monthToggle');
+    if (!head) {
+      head = document.createElement('button'); head.id = 'monthToggle'; head.type = 'button';
+      rail.before(head); rail.hidden = true;
+      head.addEventListener('click', function (e) { e.preventDefault(); rail.hidden = !rail.hidden; head.setAttribute('aria-expanded', !rail.hidden); });
+      rail.addEventListener('click', function (e) { var b = e.target.closest('button[data-month]'); if (b && /^(all|\d{4}-)/.test(b.getAttribute('data-month')) && !e.target.closest('.rail-top span')) { rail.hidden = true; head.setAttribute('aria-expanded', 'false'); } });
+    }
+    head.textContent = monthLabel(currentMonth) + ' \u25be';
     var have = Array.prototype.map.call(sel.options, function (o) { return o.value; }).filter(function (v) { return v !== 'all'; }).sort();
     var years = [...new Set(have.map(function (m) { return m.slice(0, 4); }))];
     var year = currentMonth === 'all' ? years[years.length - 1] : currentMonth.slice(0, 4);
@@ -468,6 +477,37 @@
         var value = year + '-' + String(i + 1).padStart(2, '0');
         return btn(value, name, have.indexOf(value) < 0 ? 'disabled' : '');
       }).join('') + '</div>';
+  }
+
+  // Phone layout: detail sections fold under their title, and blocks fade in on scroll.
+  var opened = {};
+  function compact(root) {
+    var index = 0;
+    root.querySelectorAll('.surface').forEach(function (card) {
+      if (card.matches('.mini, .metric-hero, .rows-card') || card.querySelector('.surface')) return;
+      var isFilter = card.querySelector('#txnSearch, select, input') && !card.querySelector('h2');
+      var title = card.querySelector('h2');
+      if (!title && !isFilter) return;
+      var key = currentPage + ':' + (title ? title.textContent : 'Filters');
+      var button = document.createElement('button');
+      button.type = 'button'; button.className = 'fold-head';
+      button.textContent = title ? title.textContent : 'Filters';
+      var open = key in opened ? opened[key] : (!isFilter && !/range|filter/i.test(key) && index++ < (currentPage === 'budgets' ? 3 : 2));
+      card.classList.add('fold'); card.classList.toggle('is-closed', !open);
+      button.setAttribute('aria-expanded', open);
+      button.addEventListener('click', function () {
+        opened[key] = card.classList.contains('is-closed');
+        card.classList.toggle('is-closed', !opened[key]);
+        button.setAttribute('aria-expanded', opened[key]);
+      });
+      if (title) title.hidden = true;
+      card.prepend(button);
+    });
+    if (!window.IntersectionObserver) return;
+    var watcher = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('seen'); watcher.unobserve(e.target); } });
+    });
+    root.querySelectorAll('.surface').forEach(function (el) { el.classList.add('rise'); watcher.observe(el); });
   }
 
   // Individual transactions, following the page's filters, with CSV export.

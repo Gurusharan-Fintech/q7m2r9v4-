@@ -249,3 +249,36 @@ button, a, input, select { touch-action: manipulation; }
 .rows-list small { display: block; opacity: .65; }
 .rows-list span { white-space: nowrap; }
 .rows-card .button { margin: 10px 8px 0 0; }
+
+/* Compact phone layout */
+.eyebrow, .page-subtitle, .brand-note, .month-field-label, #monthHelp { display: none !important; }
+body { font-size: 14px; }
+.app-header { padding-top: calc(8px + env(safe-area-inset-top, 0px)); padding-bottom: 8px; }
+#monthToggle { font: inherit; font-weight: 700; width: 100%; margin-top: 6px; padding: 7px 12px; border: 1px solid rgba(40,21,15,.15); border-radius: 999px; background: transparent; color: inherit; }
+#monthRail[hidden] { display: none; }
+.page-heading { margin: 8px 0; }
+.page-heading h1 { font-size: 20px; margin: 0; }
+.surface { padding: 12px !important; border-radius: 14px; }
+.surface + .surface { margin-top: 8px; }
+.overview-grid, .mini-grid { gap: 8px !important; }
+.mini-grid { display: grid; grid-template-columns: 1fr 1fr; }
+.mini-grid > .surface { margin: 0; }
+.surface-label { font-size: 10px; margin: 0 0 2px; }
+.surface-note { font-size: 11px; line-height: 1.35; margin: 2px 0 0; }
+.hero-number { font-size: 30px !important; margin: 2px 0; }
+.mini-number { font-size: 18px !important; margin: 2px 0; }
+.metric-hero { min-height: 0 !important; }
+.metric-hero .hero-rule { margin: 8px 0 4px; }
+.fold-head { display: flex; justify-content: space-between; width: 100%; font: inherit; font-size: 15px; font-weight: 700; padding: 0; border: 0; background: none; color: inherit; text-align: left; }
+.fold-head::after { content: "\25B4"; opacity: .5; }
+.fold.is-closed .fold-head::after { content: "\25BE"; }
+.fold.is-closed > :not(.fold-head) { display: none !important; }
+.fold:not(.is-closed) > .fold-head { margin-bottom: 8px; }
+.fold > .surface-label { display: none; }
+.page-heading p { display: none; }
+.surface.fold + .surface.fold { margin-top: 8px; }
+.rows-list li { padding: 7px 0; font-size: 13px; }
+.rise { opacity: 0; transform: translateY(14px); }
+.rise.seen { opacity: 1; transform: none; transition: opacity .35s ease, transform .35s ease; }
+@media (prefers-reduced-motion: reduce) { .rise { opacity: 1; transform: none; } }
+.fold .panel-head .surface-label, .fold .section-head .surface-label { display: none; }
