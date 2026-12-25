@@ -170,7 +170,7 @@
 
     var pages = Math.max(1, Math.ceil(daily.length / PAGE_SIZE));
     return '<div class="page-heading">' +
-        '<p class="eyebrow">Statement ledger</p>' +
+        '<p class="eyebrow">Statement transactions</p>' +
         '<h1>Transactions</h1>' +
         '<p class="page-subtitle">Search and filter aggregate statement figures. Individual transactions and statement descriptions are not shared.</p>' +
       '</div>' +
