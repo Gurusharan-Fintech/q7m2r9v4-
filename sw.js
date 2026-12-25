@@ -1,6 +1,6 @@
 'use strict';
 
-var RELEASE = '7';
+var RELEASE = '8';
 var CACHE_NAME = 'fina-shell-v' + RELEASE;
 var SHELL = ['./', './index.html', './icon.png', './manifest.webmanifest'].concat([
   'style.css', 'app.js', 'page-overview.js', 'page-analytics.js',
