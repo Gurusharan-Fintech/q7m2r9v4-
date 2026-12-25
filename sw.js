@@ -1,6 +1,6 @@
 'use strict';
 
-var RELEASE = '8';
+var RELEASE = '9';
 var CACHE_NAME = 'fina-shell-v' + RELEASE;
 var SHELL = ['./', './index.html', './icon.png', './manifest.webmanifest'].concat([
   'style.css', 'app.js', 'page-overview.js', 'page-analytics.js',
@@ -29,6 +29,32 @@ self.addEventListener('activate', function (event) {
       return self.clients.claim();
     })
   );
+});
+
+self.addEventListener('push', function (event) {
+  var title = 'Fina';
+  var body = 'New statement figures are ready. Open Fina to see them.';
+  try {
+    var data = event.data ? event.data.json() : {};
+    if (data.title) title = String(data.title);
+    if (data.body) body = String(data.body);
+  } catch (error) { /* A push with no payload uses the default message above. */ }
+  event.waitUntil(self.registration.showNotification(title, {
+    body: body,
+    icon: './icon-192.png?v=' + RELEASE,
+    badge: './icon-192.png?v=' + RELEASE,
+    tag: 'fina-statement-update'
+  }));
+});
+
+self.addEventListener('notificationclick', function (event) {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clients) {
+    for (var i = 0; i < clients.length; i++) {
+      if (clients[i].focus) return clients[i].focus();
+    }
+    return self.clients.openWindow('./');
+  }));
 });
 
 // Network-first for every same-origin asset so a new published snapshot or UI

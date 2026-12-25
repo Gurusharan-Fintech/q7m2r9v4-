@@ -606,6 +606,89 @@
     document.getElementById('unlockScreen').hidden = false;
   }
 
+  var VAPID_PUBLIC = 'BDV4m-Z0jOuJNt-49VsZeZYfEGxqBrZ1KFCipXzj2PLsVtgP5atF6TLM4QARLQskMlslDPTKPS9479SqKc4bbs4';
+  var PUSH_STORE = 'fina_push_sub';
+
+  function b64urlBytes(text) {
+    var pad = text.length % 4 ? '='.repeat(4 - text.length % 4) : '';
+    var bin = atob(text.replace(/-/g, '+').replace(/_/g, '/') + pad);
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function readSub() {
+    try { return JSON.parse(localStorage.getItem(PUSH_STORE) || 'null'); } catch (err) { return null; }
+  }
+
+  function syncNotifyButton() {
+    var btn = document.getElementById('notifyButton');
+    if (btn) btn.textContent = readSub() ? 'Notify on' : 'Notify';
+  }
+
+  function setNotifyStatus(text, code, toggle) {
+    document.getElementById('notifyStatus').textContent = text;
+    document.getElementById('notifyCodeWrap').hidden = !code;
+    if (code) document.getElementById('notifyCode').value = code;
+    var btn = document.getElementById('notifyToggle');
+    btn.hidden = !toggle;
+    if (toggle) btn.textContent = toggle;
+    syncNotifyButton();
+  }
+
+  function notifyPanel() {
+    var panel = document.getElementById('notifyPanel');
+    panel.hidden = !panel.hidden;
+    if (panel.hidden) return;
+    var sub = readSub();
+    if (!('Notification' in window) || !('serviceWorker' in navigator) || !navigator.serviceWorker.pushManager) {
+      setNotifyStatus('Notifications need the installed Fina app in Safari on iOS 16.4 or later, or Chrome on Android.');
+      return;
+    }
+    if (Notification.permission === 'denied') {
+      setNotifyStatus('Notifications are blocked for this site. Allow them in your browser settings, then try again.');
+      return;
+    }
+    if (sub) setNotifyStatus('Notifications are set up. You will get an alert when new figures are published.', '', 'Turn off notifications');
+    else setNotifyStatus('Turn on notifications to hear when new statement figures are published.', '', 'Turn on notifications');
+  }
+
+  function subscribePush() {
+    if (!('Notification' in window) || !('serviceWorker' in navigator) || !navigator.serviceWorker.pushManager) {
+      setNotifyStatus('Notifications need the installed Fina app in Safari on iOS 16.4 or later, or Chrome on Android.');
+      return;
+    }
+    Notification.requestPermission().then(function (perm) {
+      if (perm !== 'granted') { setNotifyStatus('Notification permission was not granted.'); return null; }
+      return navigator.serviceWorker.ready.then(function (reg) {
+        return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlBytes(VAPID_PUBLIC) });
+      });
+    }).then(function (sub) {
+      if (!sub) return;
+      var json = JSON.stringify(sub.toJSON());
+      localStorage.setItem(PUSH_STORE, json);
+      var bytes = new TextEncoder().encode(json), chars = '';
+      for (var i = 0; i < bytes.length; i++) chars += String.fromCharCode(bytes[i]);
+      var code = btoa(chars).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      setNotifyStatus('Almost done. Send this code once to Gurusharan.', code, 'Turn off notifications');
+    }).catch(function () {
+      setNotifyStatus('Could not enable notifications here. Open Fina from your home screen and try again.');
+    });
+  }
+
+  function unsubscribePush() {
+    var done = function () {
+      localStorage.removeItem(PUSH_STORE);
+      setNotifyStatus('Notifications are off.', '', 'Turn on notifications');
+    };
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.pushManager) { done(); return; }
+    navigator.serviceWorker.ready.then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (current) {
+        return current ? current.unsubscribe() : null;
+      });
+    }).then(done).catch(done);
+  }
+
   function init() {
     var payloadEl = document.getElementById('fina-data');
     var form = document.getElementById('unlockForm');
@@ -625,6 +708,21 @@
       btn.addEventListener('click', function () { navigate(btn.getAttribute('data-nav')); });
     });
     document.getElementById('lockButton').addEventListener('click', lock);
+    syncNotifyButton();
+    document.getElementById('notifyButton').addEventListener('click', notifyPanel);
+    document.getElementById('notifyClose').addEventListener('click', function () {
+      document.getElementById('notifyPanel').hidden = true;
+    });
+    document.getElementById('notifyToggle').addEventListener('click', function () {
+      if (readSub()) unsubscribePush(); else subscribePush();
+    });
+    document.getElementById('notifyCopy').addEventListener('click', function () {
+      var field = document.getElementById('notifyCode');
+      field.select();
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(field.value).catch(function () {});
+      else document.execCommand('copy');
+      document.getElementById('notifyStatus').textContent = 'Code copied. Send it to Gurusharan once.';
+    });
     if ('serviceWorker' in navigator &&
         (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {

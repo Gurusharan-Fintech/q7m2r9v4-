@@ -282,3 +282,9 @@ body { font-size: 14px; }
 .rise.seen { opacity: 1; transform: none; transition: opacity .35s ease, transform .35s ease; }
 @media (prefers-reduced-motion: reduce) { .rise { opacity: 1; transform: none; } }
 .fold .panel-head .surface-label, .fold .section-head .surface-label { display: none; }
+
+/* Push notification panel */
+.notify-panel { margin-top: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.notify-panel .surface-note { margin: 0 0 8px; }
+.notify-code { width: 100%; box-sizing: border-box; font: 11px/1.4 monospace; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bone); color: var(--brick); resize: none; }
+.notify-panel .button { margin: 4px 6px 0 0; }

@@ -1,0 +1,27 @@
+name: Notify parents of new figures
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Check if encrypted snapshot changed
+        id: diff
+        run: |
+          before=$(git show HEAD~1:index.html 2>/dev/null | sed -n 's/.*<script id="fina-data"[^>]*>\(.*\)<\/script>.*/\1/p')
+          after=$(sed -n 's/.*<script id="fina-data"[^>]*>\(.*\)<\/script>.*/\1/p' index.html)
+          if [ "$before" = "$after" ]; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Send Fina push alert
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+        run: node .github/scripts/notify.mjs
