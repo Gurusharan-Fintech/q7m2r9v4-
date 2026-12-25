@@ -280,7 +280,7 @@
           <div id="comparisonContent" aria-live="polite"></div>
         </article>
         <article class="surface">
-          <div class="panel-head"><div><p class="surface-label">Rankings</p><h2>Broad categories</h2></div></div>
+          <div class="panel-head"><div><p class="surface-label">Total spending</p><h2>Total spending by broad category</h2></div></div>
           ${rankedBars(ctx, broad, 'No broad category spending in this scope.')}
         </article>
         <article class="surface">
@@ -299,7 +299,7 @@
           </div>
         </article>
         <article class="surface">
-          <div class="panel-head"><div><p class="surface-label">Average transaction</p><h2>By broad category</h2></div></div>
+          <div class="panel-head"><div><p class="surface-label">Average transaction</p><h2>Average transaction by broad category</h2></div></div>
           ${rankedBars(ctx, averages, 'No category averages in this scope.')}
         </article>
       </div>`;
