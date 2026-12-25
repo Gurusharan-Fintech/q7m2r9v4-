@@ -31,9 +31,8 @@
     var variance = budget - spent;
     var all = ctx.month === 'all';
     var month = ctx.monthLabel(ctx.month);
-    var budgetNote = all
-      ? (budget > 0 ? 'Total across all statement months' : 'No budget set for statement months')
-      : (budget > 0 ? 'Budget for ' : 'No budget set for ') + month;
+    var scope = all ? 'for all months' : 'for ' + month;
+    var budgetNote = budget > 0 ? scope : 'No budget set ' + scope;
     var varianceNote = variance < 0 ? 'Overspend against budget'
       : variance > 0 ? 'Underspend against budget' : 'Exactly on budget';
 
@@ -48,7 +47,7 @@
         '<article class="surface surface-dark metric-hero">' +
           '<p class="surface-label">Actual expenditure</p>' +
           '<p class="hero-number">' + esc(ctx.money(spent)) + '</p>' +
-          '<p class="surface-note">' + (all ? 'for all months' : 'for selected month') + '</p>' +
+          '<p class="surface-note">' + esc(scope) + '</p>' +
         '</article>' +
 
         '<div class="mini-grid">' +
@@ -66,7 +65,7 @@
           '<article class="surface mini">' +
             '<p class="surface-label">Card funding</p>' +
             '<p class="mini-number number number-credit">' + esc(ctx.money(ov.funding_cents)) + '</p>' +
-            '<p class="surface-note">' + esc(month) + ' card loads</p>' +
+            '<p class="surface-note">' + esc(scope) + '</p>' +
           '</article>' +
           '<article class="surface mini">' +
             '<p class="surface-label">Octopus spending</p>' +

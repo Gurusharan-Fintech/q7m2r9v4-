@@ -222,12 +222,12 @@
     var ov = data.overview || {};
     var count = num(ov.record_count ?? (num(ov.transaction_count) + num(ov.transfer_count)));
     var average = count ? Math.round((num(ov.total_spent_cents) + num(ov.total_income_cents)) / count) : 0;
-    var scope = allMonths ? 'all statement months' : ctx.monthLabel(ctx.month);
+    var scope = allMonths ? 'all months' : ctx.monthLabel(ctx.month);
     var kpis = [
-      ['Actual expenditure', ctx.money(ov.total_spent_cents), 'Debits in ' + scope, 'number-debit'],
-      ['Card funding', ctx.money(ov.funding_cents), 'Card loads in ' + scope, 'number-credit'],
+      ['Actual expenditure', ctx.money(ov.total_spent_cents), 'for ' + scope, 'number-debit'],
+      ['Card funding', ctx.money(ov.funding_cents), 'for ' + scope, 'number-credit'],
       ['Average transaction', ctx.money(average), 'Across spending and refunds', ''],
-      ['Transactions', ctx.integer(count), 'Rows in the selected scope', '']
+      ['Transactions', ctx.integer(count), 'for ' + scope, '']
     ].map(function (item) {
       return `<article class="kpi"><p class="surface-label">${item[0]}</p>
         <p class="mini-number ${item[3]}">${ctx.esc(item[1])}</p><p>${ctx.esc(item[2])}</p></article>`;
