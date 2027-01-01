@@ -37,6 +37,19 @@
     var names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     return (names[Number(parts[1]) - 1] || parts[1]) + ' ' + parts[0];
   }
+  function availableMonths() {
+    var values = [];
+    var now = new Date();
+    var end = new Date(now.getFullYear(), now.getMonth() + 12, 1);
+    var floor = new Date(2027, 11, 1);
+    if (floor > end) end = floor;
+    var cursor = new Date(2026, 7, 1); // August 2026
+    while (cursor <= end && values.length < 120) {
+      values.push(cursor.getFullYear() + '-' + String(cursor.getMonth() + 1).padStart(2, '0'));
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+    return values;
+  }
   function formatDay(day) {
     if (!day) return '';
     var parts = String(day).split('-');
@@ -429,7 +442,9 @@
     if (!sel) return;
     var months = statementMonths();
     if (currentPage === 'budgets') {
-      months = [...new Set(months.concat(Object.keys((snapshot.budget_plan || {}).months || {})))].sort();
+      months = [...new Set(months.concat(Object.keys((snapshot.budget_plan || {}).months || {}), availableMonths()))].sort();
+    } else if (currentMonth !== 'all' && availableMonths().indexOf(currentMonth) >= 0) {
+      months = [...new Set(months.concat(currentMonth))].sort();
     }
     sel.innerHTML = '<option value="all">All Months</option>' + months.reverse().map(function (m) {
       return '<option value="' + esc(m) + '">' + esc(monthLabel(m)) + '</option>';
@@ -463,14 +478,17 @@
     }
     head.textContent = monthLabel(currentMonth) + ' \u25be';
     var have = Array.prototype.map.call(sel.options, function (o) { return o.value; }).filter(function (v) { return v !== 'all'; }).sort();
-    var years = [...new Set(have.map(function (m) { return m.slice(0, 4); }))];
-    var year = currentMonth === 'all' ? years[years.length - 1] : currentMonth.slice(0, 4);
+    var planned = availableMonths();
+    var years = [...new Set(planned.map(function (m) { return m.slice(0, 4); }))];
+    var latestStatement = statementMonths().slice(-1)[0] || planned[0];
+    var year = currentMonth === 'all' ? latestStatement.slice(0, 4) : currentMonth.slice(0, 4);
     function btn(value, label, extra) {
       return '<button type="button" data-month="' + esc(value) + '" aria-pressed="' + (value === currentMonth) + '" ' + (extra || '') + '>' + label + '</button>';
     }
     function step(d, sign) {
       var next = years[years.indexOf(year) + d];
-      return btn(next ? have.filter(function (m) { return m.startsWith(next); }).pop() : '', sign, next ? '' : 'disabled');
+      var target = next ? (have.filter(function (m) { return m.startsWith(next); }).pop() || planned.filter(function (m) { return m.startsWith(next); }).pop()) : '';
+      return btn(target || '', sign, target ? '' : 'disabled');
     }
     rail.innerHTML = '<div class="rail-top">' + btn('all', 'All Months') + '<span>' + step(-1, '&lsaquo;') + '<strong>' + esc(year || '') + '</strong>' + step(1, '&rsaquo;') + '</span></div><div class="rail-grid">' +
       'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ').map(function (name, i) {
